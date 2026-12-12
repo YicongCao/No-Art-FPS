@@ -1,6 +1,31 @@
-# Last Ferry
+# Cinema arenas
 
-Choose the harbor thumbnail in the top right of the map grid, or run `./tools/run.sh -- --ferry` with Godot 4.7.2 on the path. The other eight maps keep their existing presentation.
+All nine maps in the selector use the Pelagic first-person model, film grading and compact HUD. The two comedy modes retain their own props and ammo art.
+
+![Nine opening views from the local Chrome WebGL build, in selector order](web-roster.png)
+
+## Eight additional sets
+
+| Arena | Set and lighting |
+| --- | --- |
+| Sandgate | Cloth shades, bronze lanterns, market masonry and a sunlit skyline |
+| Amusement Park | Illuminated observation wheel, suspended bulbs and wet promenade paving |
+| Night Studio | Suspended trusses, cable runs, marquee lights and a reflective stage approach |
+| BB Office | Louvered windows, wood ceiling baffles and warm light across the workstations |
+| Ginza Station | Overhead utility runs, platform lighting and polished terrazzo |
+| Snowline | Layered mountain ridge, slope-dependent snow, vent panels and entrance ice |
+| Hogwarts | Timber galleries, warm lanterns, wooded edges and a second row of towers |
+| Palm House | Brass fanlight, palm fronds, hanging plants and misted greenhouse glazing |
+
+![Eight native gameplay captures shortly after the start](openings.png)
+
+Each extension loads with its own arena. The existing scene still owns navigation, collision, destructible props and animated fixtures. The new ridge replaces the original Snowline backdrop. Each set has one exported mesh per material. Open `art_source/cinema_sets.blend` and enable a single map collection at a time in the Outliner. All collections share the game origin.
+
+The park, studio and central station platform use a mirror camera across the ground plane. Slabs at slightly different heights share this plane. The station excludes its combined shell and track bed so they cannot block the camera. Desktop Web reduces the reflection width to 480 pixels and excludes actors. Touch Web skips the extra camera on these three maps.
+
+## Last Ferry
+
+Choose the harbor thumbnail in the top right of the map grid, or run `./tools/run.sh -- --ferry` with Godot 4.7.2 on the path.
 
 ![Native gameplay on the wet deck](deck.png)
 
@@ -16,19 +41,30 @@ Desktop renders an 896-pixel-wide reflection with actors and a separate layer of
 
 ## Rebuild and check
 
-The two Blender 5.2.2 scripts regenerate the editable scenes under `art_source/` and the material-batched GLBs under `assets/models/ferry/`. Regenerating overwrites manual edits to these files.
+The Blender 5.2.2 scripts regenerate the editable scenes under `art_source/` and the material-batched GLBs under `assets/models/ferry/` and `assets/models/cinema/`. Regenerating overwrites manual edits to these files.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python tools/build_last_ferry.py
 blender --background --factory-startup --python-exit-code 1 --python tools/build_ferry_viewmodel.py
+blender --background --factory-startup --python-exit-code 1 --python tools/build_cinema_sets.py
 godot --headless --editor --import --path .
+godot --path . --fixed-fps 60 --script tests/cinema_roster_check.gd
+godot --path . --fixed-fps 60 --script tests/web_prop_batches_check.gd
 godot --path . --fixed-fps 60 --script tests/ferry_cinema_check.gd
 godot --path . --fixed-fps 60 --script tests/last_ferry_check.gd -- --ferry
 ```
 
-The cinema check writes native gameplay views to `artifacts/local/cinema/`. Append `-- --thumbnail` to that check to refresh the map card. The tour check walks the playable routes and runs a full round. The screenshots are automated captures.
+The roster check captures the opening, frenzy and clean card composition for each new set under `artifacts/local/cinema/roster/`. The ferry cinema check writes its views to `artifacts/local/cinema/`. Append `-- --thumbnail` to either cinema check to refresh its map cards. Run `godot --path . --fixed-fps 60 --script tools/capture_web_title.gd -- --sandgate` to refresh the first Web loading frame, then import before exporting. All screenshots here are automated captures.
 
-## Sky source
+## Texture sources
+
+The built-in imagegen tool generated `assets/textures/cinema_mineral.png` for surface breakup and relief.
+
+> Produce a square 1:1 seamless tileable grayscale PBR surface texture for a realistic original game. Orthographic scan of about 2 metres by 2 metres of weathered fine-grain light cement plaster, medium gray with subtle cloudy discoloration, rubbed patches of smoother finish, hairline cracks, many tiny irregular black pinhole pits, rough speckled grains and mineral traces. Subtle traces of dirt, real high frequency detail across entire texture. Atmospheric aged historic building, realistic scanned albedo, neutral monochrome, medium contrast, average brightness 55%, completely uniform diffuse lighting. Seamless repetition in X and Y. No border, no vignette, no perspective, no directional shadows or highlights, no shapes, no tiles or joint lines, no text or objects. Fill whole image with the surface.
+
+The same tool generated `assets/textures/cinema_daybreak.png` for Sandgate and Palm House.
+
+> Very wide panoramic texture, aspect ratio 3:1 or wider. Sky ONLY. A real large format photograph of a subtropical blue morning sky just after a warm rain, a panoramic cylindrical environment background for a realistic 3D game. Rich graduated cerulean blue at top fading to warm pale apricot haze exactly at very bottom. Voluminous, finely detailed cream cumulus clouds near the horizon and mid-elevation, slightly slate blue shadows on cloud undersides and sunlit pale buttery gold edges. Thin streaks of cirrus high overhead. Warm sunlight brightest slightly right of center x=60%, y=78%, behind a cloud edge, no visible sun disc. Match left and right edges in color and brightness to wrap a cylinder. Only sky from zenith all the way down to the horizon at bottom edge. No terrain, no ground, no water, no human objects, no birds, no buildings or borders, no lens flare, no writing, no black bars.
 
 The built-in imagegen tool generated `assets/textures/ferry_squall.png` with the following prompt.
 
