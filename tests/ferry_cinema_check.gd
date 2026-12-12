@@ -20,6 +20,8 @@ func check() -> void:
 	game.reduced_motion = false
 	await game.select_session(game.FERRY_SESSION_PATH,"last_ferry")
 	assert(game.nav_ready and game.title_frame_ready)
+	var stars: MultiMeshInstance3D = game.arena.get_node("MapLookdev/PointStars")
+	assert(stars.multimesh.instance_count>=24)
 	var barrel = game.arena.barrels[0]
 	var flash := Color("fff1b7")
 	barrel.set_paint_color(flash)

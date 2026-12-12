@@ -2,10 +2,12 @@ extends Node3D
 
 const Catalog = preload("res://scripts/maps/interactive_prop_catalog.gd")
 const Prop = preload("res://scripts/maps/interactive_prop.gd")
+const Cinema = preload("res://scripts/maps/interactive_prop_cinema.gd")
 var props: Array[Node3D] = []
 
 func setup(map: Node3D) -> void:
 	name = "InteractiveProps"
+	var cinema := Cinema.new() if map.game and map.game.uses_cinema(map.map_id) else null
 	for entry in Catalog.PLACEMENTS.get(map.map_id,[]):
 		var prop := Node3D.new()
 		prop.set_script(Prop)
@@ -14,6 +16,7 @@ func setup(map: Node3D) -> void:
 		prop.position = Vector3(entry.at[0],entry.at[1],entry.at[2])
 		prop.rotation.y = entry.yaw
 		prop.setup(map.game,entry.kind,Catalog.MODELS[entry.kind])
+		if cinema:cinema.dress(prop)
 		props.append(prop)
 
 func restore() -> void:

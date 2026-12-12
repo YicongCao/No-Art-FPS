@@ -238,7 +238,7 @@ func surface_shader(cull: int, base: Shader) -> Shader:
 
 # Extract separate fixture boxes from their original mesh, before material names are replaced.
 # Spatial clustering joins duplicated triangle vertices but never merges different lamps.
-func fixture_centers(mesh: MeshInstance3D, surface: int) -> Array[Vector3]:
+func fixture_centers(mesh: MeshInstance3D, surface: int, max_span: float = INF) -> Array[Vector3]:
  var arrays := mesh.mesh.surface_get_arrays(surface)
  var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
  var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -261,7 +261,11 @@ func fixture_centers(mesh: MeshInstance3D, surface: int) -> Array[Vector3]:
  var result: Array[Vector3] = []
  for group in groups.values():
   var center := Vector3.ZERO
-  for v in group:center += v
+  var bounds := AABB(group[0],Vector3.ZERO)
+  for vertex in group:
+   center += vertex
+   bounds = bounds.expand(vertex)
+  if bounds.get_longest_axis_size()>max_span:continue
   result.append(mesh.to_global(center/group.size()))
  return result
 

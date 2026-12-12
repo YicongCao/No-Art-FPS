@@ -1,11 +1,13 @@
 extends MeshInstance3D
 
 const ART = preload("res://assets/vfx/flame_bolt.png")
+const CombatFX = preload("res://scripts/combat_fx.gd")
 const LENGTH = 2.15
 const HEIGHT = .44
 const SPEED = 76.0
 static var quad: QuadMesh
 static var paint: StandardMaterial3D
+static var cinema_paint: ShaderMaterial
 
 func _ready() -> void:
 	if quad==null:
@@ -17,7 +19,14 @@ func _ready() -> void:
 		paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 		paint.albedo_texture = ART
 	mesh = quad
-	material_override = paint
+	if CombatFX.cinema_enabled(self):
+		if not cinema_paint:
+			cinema_paint = ShaderMaterial.new()
+			cinema_paint.shader = preload("res://assets/shaders/cinema_impact.gdshader")
+			cinema_paint.set_shader_parameter("bolt",true)
+		material_override = cinema_paint
+	else:
+		material_override = paint
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hide()
 

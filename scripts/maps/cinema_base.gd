@@ -4,6 +4,44 @@ const REFLECTION_LAYER = 1 << 19
 var mirror: Camera3D
 var reflection: SubViewport
 
+func add_practicals() -> void:
+	super.add_practicals()
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	var sources: Array[Node] = []
+	if arena.map_id=="last_ferry":
+		sources = [arena.get_node("MainMast"),arena.get_node("Hull")]
+	else:
+		sources = [arena.get_node("CinemaSet")]
+	for source in sources:
+		for part: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
+			if not part.mesh:continue
+			for surface in part.mesh.get_surface_count():
+				var paint := part.mesh.surface_get_material(surface) as StandardMaterial3D
+				if not paint or not paint.emission_enabled:continue
+				if paint.resource_name.get_slice(".",0) not in ["lamp","pearl","tungsten","rose","cyan"]:continue
+				for point in fixture_centers(part,surface,.56):
+					points.append(to_local(point))
+					colors.append(paint.emission.lerp(Color.WHITE,.23))
+	if points.is_empty():return
+	var quad := QuadMesh.new()
+	quad.material = ShaderMaterial.new()
+	quad.material.shader = preload("res://assets/shaders/cinema_stars.gdshader")
+	var lamps := MultiMesh.new()
+	lamps.transform_format = MultiMesh.TRANSFORM_3D
+	lamps.use_colors = true
+	lamps.mesh = quad
+	lamps.instance_count = points.size()
+	for index in points.size():
+		lamps.set_instance_transform(index,Transform3D(Basis.IDENTITY,points[index]))
+		lamps.set_instance_color(index,colors[index])
+	var stars := MultiMeshInstance3D.new()
+	stars.name = "PointStars"
+	stars.multimesh = lamps
+	stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stars.extra_cull_margin = 1.5
+	add_child(stars)
+
 func dress_barrels() -> void:
 	var drum := CylinderMesh.new()
 	drum.height = 1.2
@@ -60,6 +98,7 @@ func update_mirror() -> void:
 	if not camera:return
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	var width := 480 if OS.has_feature("web") else 896
+	if OS.has_feature("web") and (arena.game.touch_mode or arena.game.web_render_tier>0):width = 352
 	reflection.size = Vector2i(width,roundi(width/aspect))
 	var reflected := camera.global_transform
 	reflected.origin.y *= -1.

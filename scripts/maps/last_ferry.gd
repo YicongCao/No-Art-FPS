@@ -14,7 +14,7 @@ func _ready() -> void:
 	# Both lenses sit beneath the existing lamps on the yardarm.
 	var mast: Node3D = get_node("MainMast")
 	searchlight = SweepingLight.add_spot(mast,"DeckSearchlight",Vector3(2.95,7.8,0),
-		SEARCHLIGHT_COLOR,5.0,33.0,18.0,true)
+		SEARCHLIGHT_COLOR,5.0,33.0,18.0,false)
 	SweepingLight.add_shaft(searchlight,24.0,.24,9.0,.21)
 	port_searchlight = SweepingLight.add_spot(mast,"PortSearchlight",Vector3(-2.95,7.8,0),
 		NEON_PORT,4.0,27.0,16.0,false)

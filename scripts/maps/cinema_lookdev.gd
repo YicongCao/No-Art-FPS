@@ -199,6 +199,12 @@ func configure_atmosphere() -> void:
 	env.glow_intensity = .56
 	env.glow_bloom = .035
 	env.glow_hdr_threshold = .85
+	if arena.map_id=="palm_house" and DisplayServer.get_name()!="headless":
+		add_child(preload("res://scripts/maps/local_mist.gd").new(arena.game,Vector2(.004,.003),[
+			[Vector3(-3,2.65,6.4),Vector3(4,2.35,3),Color("c8f1da"),.105],
+			[Vector3(5.9,2,2.1),Vector3(3.4,2.15,5.3),Color("ffedbc"),.075],
+			[Vector3(-1,2.1,-6.6),Vector3(6.6,2.6,3.6),Color("b7e6d9"),.085],
+		]))
 
 func apply_state(active: bool) -> void:
 	frenzy = active
@@ -214,14 +220,21 @@ func apply_state(active: bool) -> void:
 	if sky_paint:
 		sky_paint.set_shader_parameter("sun_direction",sun.global_basis.z)
 		sky_paint.set_shader_parameter("frenzy",1. if active and arena.map_id!="amusement_park" else 0.)
-	for entry in receivers:
-		if entry.mode=="station":
-			entry.node.visible = not active
-			if entry.has("light"):entry.light.visible = not active
-	for source in station_lamps:source.visible = not active
-	for paint in cache.values():
-		if paint is ShaderMaterial and paint.get_shader_parameter("roof_pattern")==true:
-			paint.set_shader_parameter("daylight",0. if active else 1.)
+	if not has_meta(&"frenzy_fixtures"):
+		var fixtures := station_lamps.duplicate()
+		for entry in receivers:
+			if entry.mode!="station":continue
+			fixtures.append(entry.node)
+			if entry.has("light"):fixtures.append(entry.light)
+		var roofs: Array[ShaderMaterial] = []
+		for paint in cache.values():
+			if paint is ShaderMaterial and paint.get_shader_parameter("roof_pattern")==true:
+				roofs.append(paint)
+		set_meta(&"frenzy_fixtures",fixtures)
+		set_meta(&"frenzy_roofs",roofs)
+	for source: Node3D in get_meta(&"frenzy_fixtures"):source.visible = not active
+	for paint: ShaderMaterial in get_meta(&"frenzy_roofs"):
+		paint.set_shader_parameter("daylight",0. if active else 1.)
 
 func _process(_delta: float) -> void:
 	update_mirror()

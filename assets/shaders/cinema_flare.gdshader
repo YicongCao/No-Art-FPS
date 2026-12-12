@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, fog_disabled, shadows_disabled, cull_disabled;
 
+#include "res://assets/shaders/cinema_star.gdshaderinc"
+
 uniform vec3 tint : source_color = vec3(0.55, 0.82, 1.0);
 uniform float intensity = 1.0;
 
@@ -33,6 +35,7 @@ void fragment() {
 		+ 0.045 * exp2(-12.0 * dot(echo, echo));
 	float fade = 1.0 - smoothstep(0.72, 1.0, max(abs(axis.x), abs(axis.y)));
 	float light = 0.41 * core + 0.22 * bloom + 0.20 * streak + 0.11 * veil + glints;
+	light += .48 * eight_rays(offset);
 	ALBEDO = mix(tint, vec3(1.0), 0.38 * core);
 	ALPHA = clamp(intensity * light * fade, 0.0, 1.0);
 }

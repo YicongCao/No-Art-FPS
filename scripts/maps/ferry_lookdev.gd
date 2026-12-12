@@ -89,6 +89,13 @@ func configure_atmosphere() -> void:
 	env.glow_bloom = .035
 	env.glow_hdr_threshold = .88
 	if DisplayServer.get_name()=="headless":return
+	add_child(preload("res://scripts/maps/local_mist.gd").new(arena.game,Vector2(.011,.002),[
+		[Vector3(-30,.2,-13),Vector3(17,6.8,32),Color("8db3ce"),.022],
+		[Vector3(29,.5,-5),Vector3(16,6,37),Color("dea77d"),.022],
+		[Vector3(-2,1,-40),Vector3(32,6.5,12),Color("97bacd"),.032],
+		[Vector3(-11.7,1,1),Vector3(6,1.85,10),Color("a7d8e7"),.039],
+		[Vector3(10,.55,6),Vector3(5.8,1.4,9),Color("ffd8ac"),.045],
+	]))
 	if not OS.has_feature("web"):
 		configure_spray()
 	create_mirror()
