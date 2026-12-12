@@ -30,6 +30,7 @@ const PAUSE_ICON = preload("res://assets/ui/settings/pause.svg")
 const AIM_ICON = preload("res://assets/ui/settings/aim.svg")
 const MOTION_ICON = preload("res://assets/ui/settings/motion.svg")
 const MUSIC_ICON = preload("res://assets/ui/settings/music.svg")
+const RESOLUTION_ICON = preload("res://assets/ui/settings/resolution.svg")
 const ONE_HIT_ICON = preload("res://assets/ui/settings/one_hit.svg")
 const INSET_ICON = preload("res://assets/ui/settings/inset.svg")
 const GYRO_ICON = preload("res://assets/ui/settings/gyro.svg")
@@ -53,6 +54,7 @@ var damage_marks: Array[Dictionary] = []
 var shot = 0.0
 var time_pulse = 0.0
 var go_time = 0.0
+var resolution_hint_time := 0.0
 var destroy_time = 0.0
 const GO_DURATION = .8
 const DESTROY_NOTICE_DURATION = 1.2
@@ -375,6 +377,7 @@ func _process(delta: float) -> void:
 	sync_loading_cover()
 	if game and game.state == "PAUSED":delta = 0
 	if game and game.state=="RUNNING":go_time = maxf(0,go_time-delta)
+	if game and game.state=="RUNNING":resolution_hint_time = maxf(0,resolution_hint_time-delta)
 	if game and game.state=="RUNNING":destroy_time = maxf(0,destroy_time-delta)
 	if game and game.state=="RUNNING" and not badge_toasts.is_empty():
 		badge_toast_time -= delta
@@ -465,7 +468,7 @@ func menu_surface(fill: Color, edge: Color, border: int = 1) -> StyleBoxFlat:
 	style.content_margin_bottom = 0
 	return style
 
-func menu_button(text: String, rect: Rect2, action: String, primary: bool = false, shortcut: String = "") -> Button:
+func menu_button(text: String, rect: Rect2, action: String, primary: bool = false, shortcut: String = "", callback: Callable = Callable()) -> Button:
 	var button = Button.new()
 	button.name = action
 	button.text = text
@@ -491,7 +494,7 @@ func menu_button(text: String, rect: Rect2, action: String, primary: bool = fals
 	for state_name in ["","_hover","_pressed","_hover_pressed","_focus"]:
 		button.add_theme_color_override("font"+state_name+"_color",MENU_INK if primary else MENU_WHITE)
 		if primary and not state_name.is_empty():button.add_theme_color_override("icon"+state_name+"_color",MENU_INK)
-	button.pressed.connect(func():game.menu_action(action))
+	button.pressed.connect(callback if callback.is_valid() else game.menu_action.bind(action))
 	menu.add_child(button)
 	return button
 
@@ -910,8 +913,9 @@ func rebuild_menu() -> void:
 		music_slider = pause_slider("Music",pause_row(card,2),Vector3(0,1,.05),game.music_volume,func(value):
 			game.set_music_volume(value)
 			game.save_record())
+		resolution_buttons(pause_row(card,3))
 		if game.touch_mode:
-			var body_row = pause_row(card,3)
+			var body_row = pause_row(card,4)
 			var body_toggle = Rect2(body_row.end.x-136,body_row.position.y+3,124,48)
 			body_shot_button = pause_button(tr("ON" if game.touch_body_one_shot else "OFF"),body_toggle,"touch_body_shots",false,"")
 			body_shot_button.accessibility_name = tr("One-hit body shots")
@@ -921,10 +925,10 @@ func rebuild_menu() -> void:
 			enabled_style.border_width_left = 4
 			body_shot_button.add_theme_stylebox_override("pressed",enabled_style)
 			body_shot_button.add_theme_stylebox_override("hover_pressed",enabled_style)
-			var gyro_row = 4
+			var gyro_row = 5
 			if touch_inset_available:
 				var inset = float(JavaScriptBridge.eval("window.noArtGetControlInset()"))
-				pause_slider("Control inset",pause_row(card,4),Vector3(0,96,4),inset,func(value):
+				pause_slider("Control inset",pause_row(card,5),Vector3(0,96,4),inset,func(value):
 					JavaScriptBridge.eval("window.noArtSetControlInset(%d)"%roundi(value)))
 				gyro_row += 1
 			pause_button(tr("GYRO AIM"),pause_row(card,gyro_row),"gyro",false,"",GYRO_ICON)
@@ -945,13 +949,32 @@ func rebuild_menu() -> void:
 			button.size = button_size
 
 func pause_card() -> Rect2:
-	var extent = Vector2(520,492 if game.touch_mode else 364)
-	if touch_inset_available:extent.y = 520
+	var extent = Vector2(520,510 if game.touch_mode else 428)
+	if touch_inset_available:extent.y = 532
 	return Rect2((size-extent)*.5,extent)
 
 func pause_row(card: Rect2, index: int) -> Rect2:
-	var top = 76+index*58 if touch_inset_available else 82+index*64
+	var top = 82+index*64
+	if game.touch_mode:top = 68+index*54 if touch_inset_available else 76+index*58
 	return Rect2(card.position+Vector2(24,top),Vector2(card.size.x-48,54))
+
+func resolution_buttons(row: Rect2) -> void:
+	var group := ButtonGroup.new()
+	var left := row.end.x-302.0
+	for percent: int in game.FrameBudget.RESOLUTIONS:
+		var caption := tr("Native") if percent==100 else "%d%%"%percent
+		var width := 80.0 if percent==100 else 64.0
+		var rect := Rect2(left,row.position.y+3,width,48)
+		var button := menu_button(caption,rect,"resolution_%d"%percent,false,"",game.set_resolution_percent.bind(percent))
+		button.accessibility_name = tr("Resolution")+" "+caption
+		button.add_theme_font_size_override("font_size",21)
+		button.toggle_mode = true
+		button.button_group = group
+		button.set_pressed_no_signal(percent==game.resolution_percent)
+		for style in ["pressed","hover_pressed"]:
+			button.add_theme_stylebox_override(style,menu_surface(MENU_AMBER,Color("ffda96")))
+			button.add_theme_color_override("font_"+style+"_color",MENU_INK)
+		left += width+6
 
 func pause_button(text: String, rect: Rect2, action: String, primary: bool, shortcut: String, icon: Texture2D = null) -> Button:
 	var button = menu_button(text,rect,action,primary,shortcut)
@@ -1010,8 +1033,8 @@ func draw_pause() -> void:
 	var top = card.position
 	draw_texture_rect(PAUSE_ICON,Rect2(top+Vector2(24,24),Vector2(30,30)),false)
 	label(tr("PAUSED"),top+Vector2(64,51),34,MENU_WHITE)
-	var names = ["Touch sensitivity" if game.touch_mode else "Sensitivity","Camera motion","Music"]
-	var icons = [AIM_ICON,MOTION_ICON,MUSIC_ICON]
+	var names = ["Touch sensitivity" if game.touch_mode else "Sensitivity","Camera motion","Music","Resolution"]
+	var icons = [AIM_ICON,MOTION_ICON,MUSIC_ICON,RESOLUTION_ICON]
 	if game.touch_mode:
 		names.append("One-hit body shots")
 		icons.append(ONE_HIT_ICON)
@@ -1022,7 +1045,8 @@ func draw_pause() -> void:
 		var row = pause_row(card,index)
 		draw_line(row.position,row.position+Vector2(row.size.x,0),Color(MENU_CYAN,.17),1)
 		draw_texture_rect(icons[index],Rect2(row.position+Vector2(14,14),Vector2(26,26)),false)
-		label(tr(names[index]),row.position+Vector2(52,36),24,MENU_WHITE)
+		var highlight := index==3 and resolution_hint_time>0
+		label(tr(names[index]),row.position+Vector2(52,36),24,MENU_AMBER if highlight else MENU_WHITE)
 
 func results_button(texture: Texture2D, rect: Rect2, action: String, primary: bool, tooltip: String) -> Button:
 	var button = menu_button("",rect,action,primary,tooltip)
@@ -1130,6 +1154,15 @@ func draw_badge_toast() -> void:
 	draw_texture_rect(TROPHY_ICON,Rect2(pos+Vector2(9,7),Vector2(32,32)),false,Color(Color.WHITE,alpha))
 	label(title,pos+Vector2(49,31),24,Color(MENU_WHITE,alpha))
 
+func draw_resolution_hint() -> void:
+	var text := tr("Low FPS. Lower resolution in the pause menu.")
+	var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+32
+	var pos := Vector2((size.x-width)*.5,size.y-68)
+	var alpha := smoothstep(0,.4,resolution_hint_time)
+	draw_rect(Rect2(pos,Vector2(width,40)),Color(MENU_INK,.9*alpha))
+	draw_rect(Rect2(pos,Vector2(3,40)),Color(MENU_AMBER,alpha))
+	label(text,pos+Vector2(16,28),21,Color(MENU_WHITE,alpha))
+
 func _draw() -> void:
 	if game == null:return
 	var c = size*.5
@@ -1205,6 +1238,7 @@ func _draw() -> void:
 		label(tr("GO"),c+Vector2(0,22),70,Color(WHITE,opacity),true)
 	if state=="RUNNING" and destroy_time>0:draw_destroy_notice(c)
 	if state=="RUNNING":draw_badge_toast()
+	if state=="RUNNING" and resolution_hint_time>0:draw_resolution_hint()
 	draw_rear_aim_warning()
 	draw_side_aim_warnings()
 	if game.respawn_time>0:draw_killer_focus()

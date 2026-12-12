@@ -6,6 +6,8 @@ A colorful low-poly FPS built with Godot and Blender. Score as many kills as you
 
 Nine maps; Sandgate is the default.
 
+**Resolution** · The game starts at native resolution. Open the pause menu to select Native, 85%, 70%, or 50% for the 3D scene. The HUD stays sharp. The game remembers your choice and only suggests a lower setting if frame rates stay low.
+
 <table width="100%">
   <tr>
     <td width="33%"><a href="artifacts/readme/v0.3.0/sunset-park.png"><img src="artifacts/readme/v0.3.0/sunset-park.png" width="100%" alt="Sunset Park carousel with the blue roller coaster behind it"></a></td>

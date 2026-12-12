@@ -157,6 +157,9 @@ func check() -> void:
 	game.start_run()
 	game.begin_running()
 	game.rules.kills = 99
+	var previous_resolution = root.scaling_3d_scale
+	game.set_resolution_percent(50)
+	assert(root.scaling_3d_scale==previous_resolution)
 	game.pause_run()
 	game.set_physics_process(false)
 	game.touch_mode = true
@@ -169,13 +172,23 @@ func check() -> void:
 	var language = game.hud.menu.get_node("language")
 	assert(language.text=="Language: Chinese")
 	var cjk: Font = game.hud.font.fallbacks[0]
-	for character in "返回首页语言：英文":
+	for character in "返回首页语言：英文原生帧率偏低，可在暂停菜单降低分辨率":
 		assert(cjk.has_char(character.unicode_at(0)))
+	game.hud.resolution_hint_time = 5.0
+	for percent in [85,70,50,100]:
+		var option = game.hud.menu.get_node("resolution_%d"%percent)
+		assert(game.hud.get_rect().encloses(option.get_rect()))
+		click(option.get_global_rect().get_center())
+		assert(option.button_pressed and game.state=="PAUSED")
+		assert(game.resolution_percent==percent and is_equal_approx(root.scaling_3d_scale,percent/100.0))
+		assert(game.hud.resolution_hint_time==0.0)
 	click(language.get_global_rect().get_center())
 	assert(TranslationServer.get_locale()=="en")
 	game.hud.rebuild_menu()
 	language = game.hud.menu.get_node("language")
 	assert(language.text=="语言：英文")
+	assert(game.hud.menu.get_node("resolution_100").text=="Native")
+	assert(game.hud.menu.get_node("resolution_100").button_pressed)
 	if DisplayServer.get_name()!="headless":await capture("pause-home-touch-english")
 	click(language.get_global_rect().get_center())
 	assert(TranslationServer.get_locale()=="zh")

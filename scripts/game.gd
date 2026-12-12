@@ -164,6 +164,9 @@ var grenade_throw_time = 0.0
 var grenade_cooldown = 0.0
 var web_ui_state = ""
 var web_render_tier = 0
+const FrameBudget = preload("res://scripts/performance/frame_budget.gd")
+var frame_budget := FrameBudget.new()
+var resolution_percent := 100
 var switching_session = false
 var map_switch_progress = 0.0
 var dust_unlocked = false
@@ -453,6 +456,8 @@ func load_record() -> void:
 		reduced_motion = bool(cfg.get_value("settings","reduced_motion",false))
 		music_volume = clampf(float(cfg.get_value("settings","music_volume",.7)),0,1)
 		touch_body_one_shot = bool(cfg.get_value("settings","touch_body_one_shot",false))
+	resolution_percent = FrameBudget.resolution(cfg.get_value("settings","resolution_percent",100))
+	get_viewport().scaling_3d_scale = resolution_percent/100.0
 	if OS.has_feature("web"):
 		achievements.merge(JSON.parse_string(str(JavaScriptBridge.eval("window.noArtReadProgress?.()"))))
 		if not achievements.counts.is_empty() or not achievements.scores.is_empty():queue_progress_save()
@@ -561,6 +566,7 @@ func save_record() -> void:
 	cfg.set_value("settings","sensitivity",player.sensitivity)
 	cfg.set_value("settings","reduced_motion",reduced_motion)
 	cfg.set_value("settings","music_volume",music_volume)
+	cfg.set_value("settings","resolution_percent",resolution_percent)
 	if touch_mode:cfg.set_value("settings","touch_body_one_shot",touch_body_one_shot)
 	cfg.save("user://record.cfg")
 
@@ -883,10 +889,8 @@ func warm_headshot_effects(ticket: int) -> void:
 	if ticket==load_ticket:headshot_effects_warmed = true
 
 func apply_web_render_budget(samples: Array[float]) -> bool:
-	# Size render targets behind the loading cover. Changing scale or shadow
-	# mode in combat can make WebGL reallocate buffers and compile new programs.
 	var target := int(JavaScriptBridge.eval("window.noArtTargetFPS?.()||60")) if OS.has_feature("web") else 60
-	var tier := preload("res://scripts/performance/frame_budget.gd").tier_for(samples,target)
+	var tier := FrameBudget.tier_for(samples,target)
 	if tier<=web_render_tier:return false
 	web_render_tier = tier
 	apply_frame_budget(target)
@@ -896,7 +900,6 @@ func apply_frame_budget(target: int = 60) -> void:
 	if not OS.has_feature("web"):return
 	var refresh := float(JavaScriptBridge.eval("window.noArtRefreshHz?.()||60"))
 	Engine.max_fps = 0 if absf(refresh-target)<5 else target
-	get_viewport().scaling_3d_scale = preload("res://scripts/performance/frame_budget.gd").scale_for(get_viewport().size,target,web_render_tier,touch_mode)
 	if player and player.outline and uses_cinema(arena.map_id):
 		player.outline.material_override.set_shader_parameter("compact_ao",touch_mode or web_render_tier>0)
 	if touch_mode:
@@ -905,6 +908,13 @@ func apply_frame_budget(target: int = 60) -> void:
 		get_viewport().msaa_3d = Viewport.MSAA_2X if web_render_tier==0 and target==60 else Viewport.MSAA_DISABLED
 		var env = world_environment.environment
 		if env:env.ssao_enabled = false
+
+func set_resolution_percent(percent: int) -> void:
+	if state!="PAUSED" or percent not in FrameBudget.RESOLUTIONS:return
+	resolution_percent = percent
+	get_viewport().scaling_3d_scale = percent/100.0
+	hud.resolution_hint_time = 0.0
+	save_record()
 
 func cancel_loading() -> void:
 	if state!="LOADING":return
@@ -919,6 +929,11 @@ func cancel_loading() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _process(delta: float) -> void:
+	if state!="RUNNING" or rules.elapsed<2.0 or finale_active:
+		if frame_budget.last_frame:frame_budget.reset_samples()
+		if state!="PAUSED":hud.resolution_hint_time = 0.0
+	elif resolution_percent>FrameBudget.RESOLUTIONS.back() and frame_budget.should_suggest(Time.get_ticks_usec()):
+		hud.resolution_hint_time = 6.0
 	update_heartbeat(delta)
 	if web_music_sync and state=="RUNNING" and rules.active and music_volume>0.0:
 		if web_music_sync.update(delta,rules.elapsed):last_music_position = 0.0
