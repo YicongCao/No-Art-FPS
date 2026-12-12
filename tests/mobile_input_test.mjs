@@ -3,6 +3,17 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import assert from 'node:assert/strict';
 const shell=readFileSync(new URL('../web/shell.html',import.meta.url),'utf8');
+const titleScript=shell.match(/<script>\s*(const titleSelectionKey=[\s\S]*?)<\/script>/)[1];
+for(const art of [undefined,'cinema-metal-1']){
+  const image='UklGRabc';
+  let href='title-background.webp';
+  const background={addEventListener(){},setAttribute(key,value){if(key==='href')href=value;}};
+  const stored=JSON.stringify({id:'last_ferry',art,image});
+  const window={localStorage:{getItem:()=>stored}};
+  runInNewContext(titleScript,{window,document:{querySelector:()=>background}});
+  assert.equal(window.noArtReadTitleSelection(),'last_ferry');
+  assert.equal(href,art?`data:image/webp;base64,${image}`:'title-background.webp');
+}
 const source=shell.match(/<script>\s*(window.noArtMobile=[\s\S]*?)<\/script>/)[1];
 class Element {
   handlers={}; listenerOptions={}; style={setProperty(name,value){this[name]=value;}}; dataset={}; hidden=true; classes=new Set();

@@ -1,7 +1,7 @@
 (() => {
   const key = 'no-art-language';
   const english = {
-    'No-Art-FPS — 60 秒击杀冲刺。pixelcao 的明亮低多边形 FPS 小品。':'No-Art-FPS — a bright low-poly 60-second FPS by pixelcao.',
+    'No-Art-FPS — pixelcao 的 60 秒计分射击游戏。':'No-Art-FPS — a 60-second score attack FPS by pixelcao.',
     '游戏加载进度':'Game loading progress',
     '正在连接':'Connecting',
     '重新加载':'Reload page',

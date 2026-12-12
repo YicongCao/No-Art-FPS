@@ -27,6 +27,7 @@ func check() -> void:
 		await process_frame
 	assert(game.title_frame_ready)
 	game.qa_mode = true
+	game.reduced_motion = false
 	game.player.set_process_unhandled_input(false)
 	if rendered:assert(DirAccess.make_dir_recursive_absolute(OUTPUT)==OK)
 	assert(VIEWS.size()+1==game.TITLE_SESSIONS.size()+game.CONCEPT_SESSIONS.size())
@@ -66,8 +67,33 @@ func check_map(id: String) -> void:
 	game.set_physics_process(false)
 	for actor in game.live_enemies():actor.set_physics_process(false)
 	await capture(id)
+	var grade: ShaderMaterial = player.outline.material_override
+	var reduced := id=="bb_office"
+	game.reduced_motion = reduced
+	game.rules.elapsed = 44.99
+	game._physics_process(.01)
+	assert(game.destroy_active and look.frenzy)
+	assert(game.frenzy_light.running!=reduced)
+	if not reduced:
+		assert(arena.environment_override.ambient_light_color.is_equal_approx(ambient))
+		game.rules.elapsed = 45.48
+		game._physics_process(.02)
+		var phase: float = grade.get_shader_parameter("frenzy_phase")
+		assert(phase>.4 and phase<.6)
+		var halfway: Color = arena.environment_override.ambient_light_color
+		assert(not halfway.is_equal_approx(ambient))
+		if id=="sandgate":
+			await capture(id+"-transition")
+			game.pause_run()
+			game._physics_process(.2)
+			assert(grade.get_shader_parameter("frenzy_phase")==phase)
+			game.menu_action("resume")
+	else:
+		assert(arena.environment_override.ambient_light_color!=ambient)
+	game.reduced_motion = false
 	game.rules.elapsed = 47.
-	game.set_destroy_active(true)
+	game._physics_process(.01)
+	assert(not game.frenzy_light.running and is_zero_approx(grade.get_shader_parameter("frenzy_phase")))
 	arena._process(0.)
 	assert(look.frenzy and arena.environment_override.ambient_light_color!=ambient)
 	if id=="ginza_station":

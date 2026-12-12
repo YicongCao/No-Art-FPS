@@ -12,9 +12,6 @@ const SIDE_WARNING_LIMIT = 2
 const PARK_THUMBNAIL = preload("res://assets/ui/maps/amusement-park.webp")
 const FERRY_THUMBNAIL = preload("res://assets/ui/maps/last-ferry.webp")
 const FERRY_SCORE = preload("res://assets/ui/ferry-score.svg")
-const FERRY_STOCK = preload("res://assets/ui/ferry-stock.svg")
-const FERRY_ROUND = preload("res://assets/ui/ferry-round.svg")
-const CINEMA_EJECT_TIME = .22
 const FERRY_AMBER = Color("ffb358")
 const FERRY_CYAN = Color("90eff9")
 const STUDIO_THUMBNAIL = preload("res://assets/ui/maps/night-studio.webp")
@@ -28,13 +25,6 @@ const COMEDY_ICON = preload("res://assets/ui/settings/comedy.svg")
 const ROACH_ICON = preload("res://assets/ui/settings/roach.svg")
 const BadgeCatalog = preload("res://scripts/achievements.gd")
 const TITLE_WORDS = ["NO","ART","FPS"]
-# Rajdhani Bold stroke joins in em units, relative to each word's baseline.
-const BADGE_ANCHORS = [
-	[Vector2(.15,-.57),Vector2(.46,-.08),Vector2(1.01,-.56),Vector2(1.01,-.08)],
-	[Vector2(.28,-.57),Vector2(.16,-.18),Vector2(.94,-.28),Vector2(1.31,-.58)],
-	[Vector2(.13,-.58),Vector2(.59,-.27),Vector2(1.37,-.56),Vector2(1.14,-.08)],
-]
-const EXTRA_BADGE_ANCHORS = [Vector2(.15,-.08),Vector2(.53,-.30),Vector2(1.50,-.12),Vector2(.14,-.10)]
 const BADGE_TOAST_DURATION = 1.8
 const PAUSE_ICON = preload("res://assets/ui/settings/pause.svg")
 const AIM_ICON = preload("res://assets/ui/settings/aim.svg")
@@ -47,19 +37,7 @@ const RESUME_ICON = preload("res://assets/ui/settings/resume.svg")
 const RESTART_ICON = preload("res://assets/ui/settings/restart.svg")
 const PAUSE_HOME_ICON = preload("res://assets/ui/settings/home.svg")
 const SLIDER_GRIP = preload("res://assets/ui/settings/grip.svg")
-const MEDAL_ICON = preload("res://assets/ui/maps/best-medal.svg")
-const DIFFICULTY_STAR = preload("res://assets/ui/maps/difficulty-star.svg")
-const DIFFICULTY_STAR_EMPTY = preload("res://assets/ui/maps/difficulty-star-empty.svg")
-const GRENADE_ICONS = {
-	"": preload("res://assets/ui/frag-grenade.svg"),
-	"comedy": preload("res://assets/ui/stink-bomb.svg"),
-	"roach": preload("res://assets/ui/roach-bomb.svg"),
-}
-# Visible vertical fraction of each SVG with its safety pin in place.
-const GRENADE_ART_HEIGHT = {"":.84,"comedy":.90,"roach":.87}
-const GRENADE_KEY_G = preload("res://assets/ui/grenade-key-g.svg")
-const GRENADE_PIN = preload("res://assets/ui/grenade-pin.svg")
-const GRENADE_EJECT_DURATION = .13
+const DIFFICULTY_STAR = preload("res://assets/ui/maps/cinema-star.svg")
 var game: Node
 var touch_inset_available = false
 var font: Font
@@ -79,9 +57,6 @@ var destroy_time = 0.0
 const GO_DURATION = .8
 const DESTROY_NOTICE_DURATION = 1.2
 var health_shade = 0.0
-var feed_shift = 0.0
-var ejections: Array[float] = []
-var grenade_eject_time = 0.0
 var loading_cover: ColorRect
 var vignette: ColorRect
 var menu: Control
@@ -120,8 +95,11 @@ var map_touch_scroll := 0
 var map_touch_dragged := false
 const TOP_HUD_SCALE = 1.5
 const TITLE_SHADE_OPACITY = .55
-const FIRE_PURPLE = Color("754c87")
-const FIRE_PROGRESS_TRACK = Color("452d53")
+const MENU_INK = Color("081520")
+const MENU_STEEL = Color("193344")
+const MENU_WHITE = Color("e7f7ff")
+const MENU_CYAN = Color("96e3f6")
+const MENU_AMBER = Color("ffb358")
 const WHITE = Color("fff8e8")
 const INK = Color("243440")
 const GOLD = Color("f2d084")
@@ -130,17 +108,12 @@ const WATER_ROUND = preload("res://assets/ui/water-round.svg")
 const SLIPPER_ROUND = preload("res://assets/ui/slipper-round.svg")
 const DEFUSE_ICON = preload("res://assets/ui/defuse-grenade.svg")
 const DUST_RADAR = preload("res://assets/ui/dust-radar.svg")
-const RETRY_ICON = preload("res://assets/ui/results/retry.png")
-const HOME_ICON = preload("res://assets/ui/results/home.png")
-const KILLS_ICON = preload("res://assets/ui/results/kills.png")
-const TROPHY_ICON = preload("res://assets/ui/results/trophy.png")
+const RETRY_ICON = preload("res://assets/ui/results/cinema-retry.svg")
+const HOME_ICON = preload("res://assets/ui/results/cinema-home.svg")
+const TROPHY_ICON = preload("res://assets/ui/results/cinema-trophy.svg")
 const MAGAZINE_REGION = Rect2(104,112,458,1056)
 const CARTRIDGE_REGION = Rect2(773,574,400,108)
-const CASING_REGION = Rect2(773,574,280,108)
-const TIP_REGION = Rect2(1053,586,120,84)
 const MAGAZINE_SCALE = sqrt(.8)
-const FEED_TIME = .085
-const EJECTION_TIME = .48
 const RELOAD_FEED_START = .04
 const RELOAD_FEED_END = .68
 const RELOAD_DIP_END = .82
@@ -186,90 +159,21 @@ func magazine_rect(seating: bool = true) -> Rect2:
 		return Rect2(position,shown_extent)
 	return Rect2(size-Vector2(28,32)-extent+Vector2(0,dip*MAGAZINE_SCALE),extent)
 
-func cartridge_rect(index: int) -> Rect2:
-	# A single horizontal row feeds right; each sprite points up.
-	return round_rect(magazine_rect(),index)
-
 func round_rect(body: Rect2, index: int) -> Rect2:
 	var scale_factor = body.size.x/420.0
 	return Rect2(body.position+Vector2(368-index*16,24)*scale_factor,Vector2(12.15,45)*scale_factor)
 
-func ammo_fired() -> void:
-	feed_shift = FEED_TIME
-	ejections.append(0.0)
-
-func reset_magazine() -> void:
-	feed_shift = 0
-	ejections.clear()
-
-func grenade_stock_rect(index: int) -> Rect2:
-	var magazine = magazine_rect(false)
-	var round = round_rect(magazine,0)
-	var extent = round.size.y
-	var left = magazine.position.x if game.touch_mode else 28.0
-	var top = magazine.position.y-extent-8 if game.touch_mode else round.position.y
-	return Rect2(Vector2(left+index*(extent+8),top),Vector2.ONE*extent)
-
-func draw_grenade_icon(icon: Texture2D, extent: float, tint: Color = Color.WHITE) -> void:
-	var rect = Rect2(Vector2.ONE*(-extent*.5),Vector2.ONE*extent)
-	draw_texture_rect(icon,rect,false,tint)
-	if not game.touch_mode:draw_texture_rect(GRENADE_KEY_G,rect,false,tint)
-
-func draw_grenade_stock() -> void:
-	if game.rules.mission:return
-	var stock: int = game.grenade_stock
-	var icon = GRENADE_ICONS[game.comedy_mode]
-	var art_height: float = GRENADE_ART_HEIGHT[game.comedy_mode]
-	var release_at: float = game.GRENADE_WINDUP-game.GRENADE_RELEASE
-	var pulling: bool = game.grenade_throw_time>release_at
-	var windup = 1.0-(game.grenade_throw_time-release_at)/game.GRENADE_RELEASE if pulling else 0.0
-	var motion = .42 if game.reduced_motion else 1.0
-	for i in range(stock):
-		var slot = grenade_stock_rect(i)
-		var center = slot.get_center()
-		var pulling_this = pulling and i==stock-1
-		var pull = smoothstep(.04,.76,windup) if pulling_this else 0.0
-		var extent = slot.size.x/art_height
-		var body_center = center+Vector2(-4,2)*pull*motion
-		draw_set_transform(body_center,-.18*pull*motion)
-		draw_grenade_icon(icon,extent)
-		draw_set_transform(Vector2.ZERO)
-		var pin_size = Vector2(.40,.267)*extent
-		var pin = body_center+Vector2(.18,-.31)*extent+Vector2(23,-20)*pull*motion
-		var pin_alpha = 1.0-smoothstep(.58,1.0,windup) if pulling_this else 1.0
-		draw_set_transform(pin,.42*pull*motion)
-		draw_texture_rect(GRENADE_PIN,Rect2(-pin_size*.5,pin_size),false,Color(Color.WHITE,pin_alpha))
-		draw_set_transform(Vector2.ZERO)
-	if grenade_eject_time>0:
-		var slot = grenade_stock_rect(stock)
-		var t = 1.0-grenade_eject_time/GRENADE_EJECT_DURATION
-		var center = slot.get_center()+Vector2(9+57*t,-7-26*t+9*t*t)*motion
-		var extent = slot.size.x/art_height*(1.0-.27*t)
-		var alpha = .9*(1.0-smoothstep(.25,1.0,t))
-		if not game.reduced_motion:
-			draw_line(center+Vector2(-23,9),center+Vector2(-11,5),Color(GOLD,alpha),2,true)
-		draw_set_transform(center,.18+.8*t*motion)
-		draw_grenade_icon(icon,extent,Color(Color.WHITE,alpha))
-		draw_set_transform(Vector2.ZERO)
-
-func draw_round(region: Rect2, center: Vector2, extent: Vector2, angle: float = -PI*.5, alpha: float = 1.0, scale_factor: float = MAGAZINE_SCALE) -> void:
-	draw_set_transform(center,angle)
-	draw_texture_rect_region(MAGAZINE_ATLAS,Rect2(-extent*.5*scale_factor,extent*scale_factor),region,Color(1,1,1,alpha))
-	draw_set_transform(Vector2.ZERO)
-
 func draw_magazine() -> void:
 	var count = clampi(game.ammo,0,game.MAGAZINE_SIZE)
-	var shift = 16*feed_shift/FEED_TIME
 	var incoming = 0.0
 	if game.reload_time>0:
 		var fed = reload_rounds_fed()
 		count = mini(game.MAGAZINE_SIZE,game.reload_start_ammo+int(fed))
 		incoming = smoothstep(0,1,fmod(fed,1.0)) if count<game.MAGAZINE_SIZE else 0.0
-		shift = 16*incoming
-	draw_magazine_body(magazine_rect(),count,shift,incoming,true)
+	draw_magazine_body(magazine_rect(),count,incoming)
 
-func draw_magazine_body(body: Rect2, count: int, shift: float, incoming: float, eject: bool = false) -> void:
-	var scale_factor = body.size.x/420.0
+func draw_magazine_body(body: Rect2, count: int, incoming: float) -> void:
+	var scale_factor := body.size.x/420.0
 	var toy_round: Texture2D
 	match game.comedy_mode:
 		"comedy":toy_round = WATER_ROUND
@@ -278,36 +182,17 @@ func draw_magazine_body(body: Rect2, count: int, shift: float, incoming: float, 
 	draw_set_transform(body.get_center(),PI*.5)
 	draw_texture_rect_region(MAGAZINE_ATLAS,Rect2(-Vector2(body.size.y,body.size.x)*.5,Vector2(body.size.y,body.size.x)),MAGAZINE_REGION)
 	draw_set_transform(Vector2.ZERO)
-	for i in range(count):
-		var center = round_rect(body,i).get_center()-Vector2(shift,0)*scale_factor
-		draw_ammo_round(toy_round,center,scale_factor,1)
-	if incoming>0:
-		var center = round_rect(body,0).get_center()+Vector2(42*(1-incoming),0)*scale_factor
-		draw_ammo_round(toy_round,center,scale_factor,minf(1,incoming*4))
-	if not eject:return
-	for age in ejections:
-		var origin = round_rect(body,0).get_center()
-		var t = age/EJECTION_TIME
-		var alpha = 1.0-smoothstep(.6,1.0,t)
-		var travel = Vector2(64*t,-105*t+150*t*t)
-		var rotation_amount = t*6
-		if game.reduced_motion:
-			travel = Vector2(16*t,-10*t)
-			rotation_amount = t*.5
+	for index in game.MAGAZINE_SIZE:
+		var center := round_rect(body,index).get_center()
+		var brightness := clampf(count+incoming-index,.23,1.)
+		var tint := Color(brightness,brightness,brightness)
 		if toy_round:
-			draw_ammo_round(toy_round,origin+travel*scale_factor,scale_factor,alpha,rotation_amount)
-			continue
-		draw_round(CASING_REGION,origin+travel*scale_factor,Vector2(31.5,12.15),-PI*.5+rotation_amount,alpha,scale_factor)
-		if age<.12:
-			draw_round(TIP_REGION,origin+Vector2(0,-23-age*420)*scale_factor,Vector2(13.5,9.45),-PI*.5,1-age/.12,scale_factor)
-
-func draw_ammo_round(icon: Texture2D, center: Vector2, scale_factor: float, alpha: float, angle: float = 0) -> void:
-	if not icon:
-		draw_round(CARTRIDGE_REGION,center,Vector2(45,12.15),-PI*.5,alpha,scale_factor)
-		return
-	var extent = Vector2(15,34)*scale_factor
-	draw_set_transform(center,angle)
-	draw_texture_rect(icon,Rect2(-extent*.5,extent),false,Color(1,1,1,alpha))
+			var extent := Vector2(15,34)*scale_factor
+			draw_texture_rect(toy_round,Rect2(center-extent*.5,extent),false,tint)
+		else:
+			var extent := Vector2(45,12.15)*scale_factor
+			draw_set_transform(center,-PI*.5)
+			draw_texture_rect_region(MAGAZINE_ATLAS,Rect2(-extent*.5,extent),CARTRIDGE_REGION,tint)
 	draw_set_transform(Vector2.ZERO)
 
 func loading_magazine_rect() -> Rect2:
@@ -391,8 +276,29 @@ func title_gutters() -> Vector4:
 	return title_gutter_ratios*Vector4(size.x,size.x,size.y,size.y)
 
 func title_word_position(row: int, gutters: Vector4) -> Vector2:
-	var baseline = maxf(116,gutters.w+90) if game.touch_mode else maxf(220,gutters.w+144)
-	return Vector2(gutters.x,baseline+row*(100 if game.touch_mode else 150))
+	var baseline = gutters.w+(88 if game.touch_mode else 142)
+	return Vector2(gutters.x,baseline+row*(80 if game.touch_mode else 126))
+
+func title_fire_size() -> Vector2:
+	return Vector2(260,100) if game.touch_mode else Vector2(300,112)
+
+func draw_title_menu() -> void:
+	var gutters = title_gutters()
+	var edge = size.x*.48
+	var shade = Color(MENU_INK,.78)
+	var clear = Color(MENU_INK,0)
+	draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(edge,0),Vector2(edge,size.y),Vector2(0,size.y)]),
+		PackedColorArray([shade,clear,clear,shade]))
+	var start = Vector2(gutters.x,gutters.w)
+	var rule = Vector2(title_fire_size().x,0)
+	draw_line(start,start+rule,Color(MENU_CYAN,.4),1.5,true)
+	draw_line(start,start+rule*.24,MENU_AMBER,3)
+	var text_size = 106 if game.touch_mode else 160
+	for index in range(TITLE_WORDS.size()):
+		var pos = title_word_position(index,gutters)
+		var word = TITLE_WORDS[index]
+		draw_string(font,pos+Vector2(0,3),word,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,Color(MENU_INK,.6))
+		draw_string(font,pos,word,HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,MENU_WHITE if index<2 else MENU_CYAN)
 
 func queue_badge_toast(id: String) -> void:
 	if game.state!="RUNNING":return
@@ -468,7 +374,6 @@ func capture_results_frame() -> void:
 func _process(delta: float) -> void:
 	sync_loading_cover()
 	if game and game.state == "PAUSED":delta = 0
-	if game and game.state=="RUNNING":grenade_eject_time = maxf(0,grenade_eject_time-delta)
 	if game and game.state=="RUNNING":go_time = maxf(0,go_time-delta)
 	if game and game.state=="RUNNING":destroy_time = maxf(0,destroy_time-delta)
 	if game and game.state=="RUNNING" and not badge_toasts.is_empty():
@@ -476,9 +381,6 @@ func _process(delta: float) -> void:
 		if badge_toast_time<=0:
 			badge_toasts.pop_front()
 			badge_toast_time = BADGE_TOAST_DURATION
-	feed_shift = maxf(0,feed_shift-delta)
-	for i in range(ejections.size()):ejections[i] += delta
-	ejections = ejections.filter(func(age):return age<EJECTION_TIME)
 	time_pulse = maxf(0,time_pulse-delta*2.5)
 	damage = maxf(0,damage-delta)
 	for mark in damage_marks:
@@ -553,6 +455,16 @@ func death_marks() -> void:
 	for i in range(completed):
 		skull(Vector2(size.x-(128 if game.touch_mode else 38)-(completed-1-i)*27,50),20)
 
+func menu_surface(fill: Color, edge: Color, border: int = 1) -> StyleBoxFlat:
+	var style = StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(border)
+	style.set_corner_radius_all(3)
+	style.content_margin_top = 0
+	style.content_margin_bottom = 0
+	return style
+
 func menu_button(text: String, rect: Rect2, action: String, primary: bool = false, shortcut: String = "") -> Button:
 	var button = Button.new()
 	button.name = action
@@ -560,20 +472,25 @@ func menu_button(text: String, rect: Rect2, action: String, primary: bool = fals
 	button.position = rect.position
 	button.size = rect.size
 	button.tooltip_text = shortcut
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_size_override("font_size",23)
 	button.add_theme_font_override("font",font)
-	for state_name in ["normal","hover","pressed","focus"]:
-		var style = StyleBoxFlat.new()
-		style.bg_color = GOLD if primary else Color(1,1,1,.07)
-		if state_name == "hover":style.bg_color = GOLD.lightened(.15) if primary else Color(1,1,1,.15)
-		if state_name == "pressed":style.bg_color = GOLD.darkened(.1) if primary else Color(1,1,1,.2)
-		if state_name == "focus":
-			style.bg_color = Color.TRANSPARENT
-			style.set_border_width_all(2)
-			style.border_color = WHITE
-		button.add_theme_stylebox_override(state_name,style)
-	for color_name in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-		button.add_theme_color_override(color_name,INK if primary else WHITE)
+	var fill = MENU_AMBER if primary else Color(MENU_STEEL,.88)
+	var rim = Color("ffda96") if primary else Color(MENU_CYAN,.42)
+	var normal = menu_surface(fill,rim)
+	normal.border_width_top = 2
+	normal.shadow_color = Color(Color.BLACK,.28)
+	normal.shadow_size = 5
+	button.add_theme_stylebox_override("normal",normal)
+	button.add_theme_stylebox_override("hover",menu_surface(fill.lightened(.14),MENU_WHITE))
+	button.add_theme_stylebox_override("pressed",menu_surface(fill.darkened(.18),MENU_AMBER,2))
+	var focus = menu_surface(Color.TRANSPARENT,MENU_WHITE,2)
+	focus.set_expand_margin_all(3)
+	button.add_theme_stylebox_override("focus",focus)
+	if primary:button.add_theme_color_override("icon_normal_color",MENU_INK)
+	for state_name in ["","_hover","_pressed","_hover_pressed","_focus"]:
+		button.add_theme_color_override("font"+state_name+"_color",MENU_INK if primary else MENU_WHITE)
+		if primary and not state_name.is_empty():button.add_theme_color_override("icon"+state_name+"_color",MENU_INK)
 	button.pressed.connect(func():game.menu_action(action))
 	menu.add_child(button)
 	return button
@@ -587,15 +504,19 @@ func map_button(node_name: String, map_name: String, action: String, thumbnail: 
 	card.position = rect.position
 	card.size = rect.size
 	card.disabled = game.switching_session
-	var image = StyleBoxTexture.new()
-	image.texture = thumbnail
-	for state_name in ["normal","hover","pressed","disabled"]:
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var tint = Color.WHITE if selected else Color("bacdd9")
+	var shades = {"normal":tint,"hover":Color.WHITE,"pressed":Color("88a6b8"),"disabled":tint.darkened(.18)}
+	for state_name in shades:
+		var image = StyleBoxTexture.new()
+		image.texture = thumbnail
+		image.modulate_color = shades[state_name]
 		card.add_theme_stylebox_override(state_name,image)
 	var focus = StyleBoxFlat.new()
 	focus.draw_center = false
 	focus.set_border_width_all(2)
-	focus.set_expand_margin_all(4)
-	focus.border_color = Color.WHITE
+	focus.set_expand_margin_all(-4)
+	focus.border_color = MENU_WHITE
 	card.add_theme_stylebox_override("focus",focus)
 	if selected:
 		var outline = Panel.new()
@@ -604,7 +525,7 @@ func map_button(node_name: String, map_name: String, action: String, thumbnail: 
 		var border = StyleBoxFlat.new()
 		border.draw_center = false
 		border.set_border_width_all(4)
-		border.border_color = Color("ffe445")
+		border.border_color = MENU_AMBER
 		outline.add_theme_stylebox_override("panel",border)
 		card.add_child(outline)
 		outline.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -618,9 +539,7 @@ func map_record(card: Button, best_kills: int) -> void:
 	var record = PanelContainer.new()
 	record.name = "Record"
 	record.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var backing = StyleBoxFlat.new()
-	backing.bg_color = Color("15222eee")
-	backing.set_corner_radius_all(5)
+	var backing = menu_surface(Color(MENU_INK,.93),Color(MENU_CYAN,.32))
 	backing.content_margin_left = 5
 	backing.content_margin_right = 8
 	record.add_theme_stylebox_override("panel",backing)
@@ -630,16 +549,17 @@ func map_record(card: Button, best_kills: int) -> void:
 	row.add_theme_constant_override("separation",4)
 	record.add_child(row)
 	var medal = TextureRect.new()
-	medal.texture = MEDAL_ICON
-	medal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	medal.texture = TROPHY_ICON
+	medal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	medal.custom_minimum_size = Vector2(30,30)
 	medal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	medal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(medal)
 	var score = Label.new()
 	score.name = "Score"
 	score.text = str(best_kills)
-	score.add_theme_font_size_override("font_size",26)
-	score.add_theme_color_override("font_color",WHITE)
+	score.add_theme_font_size_override("font_size",30)
+	score.add_theme_color_override("font_color",MENU_WHITE)
 	score.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(score)
 	record.reset_size()
@@ -661,11 +581,11 @@ func map_difficulty(card: Button, difficulty: int) -> void:
 	badge.add_child(row)
 	for i in range(5):
 		var icon = TextureRect.new()
-		icon.texture = DIFFICULTY_STAR if i<difficulty else DIFFICULTY_STAR_EMPTY
-		icon.custom_minimum_size = Vector2(18,28)
+		icon.texture = DIFFICULTY_STAR
+		icon.modulate = MENU_AMBER if i<difficulty else Color("526c7b")
+		icon.custom_minimum_size = Vector2(22,36)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(icon)
 	badge.reset_size()
@@ -689,30 +609,31 @@ func badge_copy(title: String, description: String, font_size: int, wrap_width: 
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.text = title if i==0 else description
 		text.add_theme_font_size_override("font_size",font_size-i*4)
-		text.add_theme_color_override("font_color",GOLD if i==0 else WHITE)
+		text.add_theme_color_override("font_color",MENU_AMBER if i==0 else MENU_WHITE)
 		column.add_child(text)
 	return column
 
 func title_badges(gutters: Vector4) -> void:
-	var ids = BadgeCatalog.BADGES.keys()
-	var text_size = 106 if game.touch_mode else 160
-	var extent = roundf(text_size*.24)
+	var ids = BadgeCatalog.BADGES.keys().filter(game.achievements.unlocked_badge)
+	if ids.is_empty():return
+	var finish = ShaderMaterial.new()
+	finish.shader = preload("res://assets/shaders/cinema_menu_badge.gdshader")
+	var step = fire_button.size.x/8.0
+	var extent = floorf(step)-3
+	var top = fire_button.position.y-12-ceilf(ids.size()/8.0)*step
 	for i in range(ids.size()):
 		var id: String = ids[i]
-		if not game.achievements.unlocked_badge(id):continue
-		var row = floori(i*.25) if i<12 else mini(i-12,2)
-		var anchor: Vector2 = BADGE_ANCHORS[row][i%4] if i<12 else EXTRA_BADGE_ANCHORS[i-12]
-		var center = title_word_position(row,gutters)+anchor*text_size
 		var badge: Array = BadgeCatalog.BADGES[id]
 		var button = TextureButton.new()
 		button.name = "Badge_"+id
 		button.texture_normal = badge[3]
-		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		button.material = finish
+		button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		button.ignore_texture_size = true
 		button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		button.size = Vector2.ONE*extent
-		button.position = center-button.size*.5
+		button.position = Vector2(gutters.x,top)+Vector2(i%8,floori(i/8.0))*step
 		button.accessibility_name = tr(badge[0])
 		button.accessibility_description = tr(badge[1])
 		menu.add_child(button)
@@ -734,8 +655,9 @@ func title_badges(gutters: Vector4) -> void:
 			update_badge_detail())
 
 func _input(event: InputEvent) -> void:
-	if menu_state=="TITLE" and handle_map_touch(event):return
-	if menu_state!="TITLE" or not is_instance_valid(selected_badge):return
+	if menu_state!="TITLE":return
+	handle_map_touch(event)
+	if not is_instance_valid(selected_badge):return
 	var pointer_down = (event is InputEventScreenTouch and event.pressed) or (
 		event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT)
 	if not pointer_down:return
@@ -789,11 +711,7 @@ func update_badge_detail() -> void:
 	var detail = PanelContainer.new()
 	detail.name = "BadgeDetail"
 	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color("17242f")
-	style.border_color = Color(GOLD,.65)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(6)
+	var style = menu_surface(Color(MENU_INK,.97),Color(MENU_CYAN,.65))
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
 		style.set_content_margin(side,12)
 	detail.add_theme_stylebox_override("panel",style)
@@ -823,6 +741,8 @@ func place_badge_detail() -> void:
 	badge_detail.position = pos.clamp(first,last)
 
 func results_badges(center: Vector2) -> void:
+	var finish = ShaderMaterial.new()
+	finish.shader = preload("res://assets/shaders/cinema_menu_badge.gdshader")
 	var list = ScrollContainer.new()
 	list.name = "ResultBadges"
 	list.position = center+Vector2(-250,-40)
@@ -841,7 +761,8 @@ func results_badges(center: Vector2) -> void:
 		column.add_child(row)
 		var icon = TextureRect.new()
 		icon.texture = badge[3]
-		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.material = finish
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.custom_minimum_size = Vector2(36,36)
@@ -872,25 +793,14 @@ func rebuild_menu() -> void:
 	if menu_state == "TITLE":
 		var gutters = title_gutters()
 		var bottom = size.y-gutters.z
-		var fire_height = 100 if game.touch_mode else 112
-		fire_button = menu_button("FIRE",Rect2(gutters.x,bottom-fire_height,260 if game.touch_mode else 300,fire_height),"play",false,tr("Enter"))
+		var fire_size = title_fire_size()
+		fire_button = menu_button("FIRE",Rect2(Vector2(gutters.x,bottom-fire_size.y),fire_size),"play",true,tr("Enter"))
 		fire_button.name = "fire"
 		fire_button.disabled = game.switching_session
 		fire_button.add_theme_font_size_override("font_size",68)
 		fire_button.add_theme_constant_override("outline_size",0)
-		for color_name in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_disabled_color"]:
-			fire_button.add_theme_color_override(color_name,Color.WHITE)
-		for style_name in ["normal","hover","pressed","focus"]:
-			var style = StyleBoxFlat.new()
-			style.bg_color = FIRE_PURPLE
-			if style_name=="hover":style.bg_color = style.bg_color.lightened(.12)
-			if style_name=="pressed":style.bg_color = style.bg_color.darkened(.14)
-			if style_name=="focus":
-				style.bg_color = Color.TRANSPARENT
-				style.set_border_width_all(2)
-				style.border_color = Color.WHITE
-			fire_button.add_theme_stylebox_override(style_name,style)
 		if game.switching_session:
+			fire_button.add_theme_color_override("font_disabled_color",MENU_WHITE)
 			fire_button.add_theme_stylebox_override("disabled",StyleBoxEmpty.new())
 			fire_progress = ProgressBar.new()
 			fire_progress.accessibility_name = tr("Map loading progress")
@@ -900,17 +810,13 @@ func rebuild_menu() -> void:
 			fire_progress.max_value = 1.0
 			fire_progress.step = 0.0
 			fire_progress.value = game.map_switch_progress
-			var track = StyleBoxFlat.new()
-			track.bg_color = FIRE_PROGRESS_TRACK
-			var fill = StyleBoxFlat.new()
-			fill.bg_color = FIRE_PURPLE
+			var track = menu_surface(MENU_INK,Color(MENU_CYAN,.42))
+			var fill = menu_surface(MENU_STEEL,MENU_AMBER)
+			fill.border_width_bottom = 5
 			fire_progress.add_theme_stylebox_override("background",track)
 			fire_progress.add_theme_stylebox_override("fill",fill)
 			fire_button.add_child(fire_progress)
 			fire_progress.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		fire_button.pivot_offset = fire_button.size*.5
-		fire_button.button_down.connect(func():fire_button.scale = Vector2.ONE*.96)
-		fire_button.button_up.connect(func():fire_button.scale = Vector2.ONE)
 		var gap = 10.0 if game.touch_mode else 12.0
 		var grid_room = bottom-gutters.w-64.0
 		var row_room = size.x-gutters.x-gutters.y-fire_button.size.x-32.0
@@ -954,8 +860,8 @@ func rebuild_menu() -> void:
 			tab_order.append(map_button(item[0],item[1],item[2],item[3],Rect2(position,Vector2(width,height)),
 				game.title_session_id==item[4],game.map_best_score(item[4]),item[5]))
 		if not OS.has_feature("web"):
-			var modes = [["comedy",tr("Poop Mode"),COMEDY_ICON,Color("62412f")],
-				["roach",tr("Cockroach Mode"),ROACH_ICON,Color("533c65")]]
+			var modes = [["comedy",tr("Poop Mode"),COMEDY_ICON],
+				["roach",tr("Cockroach Mode"),ROACH_ICON]]
 			for i in range(modes.size()):
 				var mode: Array = modes[i]
 				var button = menu_button("",Rect2(size.x-gutters.y-112+60*i,gutters.w,52,52),mode[0],false,mode[1])
@@ -964,11 +870,9 @@ func rebuild_menu() -> void:
 				button.icon = mode[2]
 				button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				button.add_theme_constant_override("icon_max_width",32)
-				var style = StyleBoxFlat.new()
-				style.bg_color = mode[3]
-				style.border_color = GOLD
-				style.set_border_width_all(2)
+				var style = menu_surface(Color("412f20"),MENU_AMBER,2)
 				button.add_theme_stylebox_override("pressed",style)
+				button.add_theme_stylebox_override("hover_pressed",style)
 				comedy_buttons[mode[0]] = button
 				tab_order.append(button)
 			sync_comedy_buttons()
@@ -1013,11 +917,10 @@ func rebuild_menu() -> void:
 			body_shot_button.accessibility_name = tr("One-hit body shots")
 			body_shot_button.toggle_mode = true
 			body_shot_button.set_pressed_no_signal(game.touch_body_one_shot)
-			var enabled_style = body_shot_button.get_theme_stylebox("pressed").duplicate()
-			enabled_style.bg_color = Color("453b2b")
-			enabled_style.set_border_width_all(1)
-			enabled_style.border_color = Color(GOLD,.5)
+			var enabled_style = menu_surface(MENU_STEEL,MENU_AMBER)
+			enabled_style.border_width_left = 4
 			body_shot_button.add_theme_stylebox_override("pressed",enabled_style)
+			body_shot_button.add_theme_stylebox_override("hover_pressed",enabled_style)
 			var gyro_row = 4
 			if touch_inset_available:
 				var inset = float(JavaScriptBridge.eval("window.noArtGetControlInset()"))
@@ -1051,21 +954,15 @@ func pause_row(card: Rect2, index: int) -> Rect2:
 	return Rect2(card.position+Vector2(24,top),Vector2(card.size.x-48,54))
 
 func pause_button(text: String, rect: Rect2, action: String, primary: bool, shortcut: String, icon: Texture2D = null) -> Button:
-	var button = menu_button(text,rect,action,false,shortcut)
+	var button = menu_button(text,rect,action,primary,shortcut)
 	button.icon = icon
 	if icon:button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.add_theme_constant_override("icon_max_width",24)
 	button.add_theme_constant_override("h_separation",12)
 	for state_name in ["normal","hover","pressed","focus"]:
-		var style = button.get_theme_stylebox(state_name).duplicate()
-		style.set_corner_radius_all(6)
+		var style = button.get_theme_stylebox(state_name)
 		style.set_content_margin(SIDE_LEFT,14)
 		style.set_content_margin(SIDE_RIGHT,14)
-		if state_name!="focus":
-			style.bg_color = Color("754c87") if primary else Color("263645")
-			if state_name=="hover":style.bg_color = style.bg_color.lightened(.12)
-			if state_name=="pressed":style.bg_color = style.bg_color.darkened(.14)
-		button.add_theme_stylebox_override(state_name,style)
 	return button
 
 func pause_slider(title: String, row: Rect2, limits: Vector3, value: float, on_change: Callable) -> HSlider:
@@ -1082,7 +979,8 @@ func pause_slider(title: String, row: Rect2, limits: Vector3, value: float, on_c
 	slider.add_theme_icon_override("grabber_highlight",SLIDER_GRIP)
 	for style_name in ["slider","grabber_area","grabber_area_highlight"]:
 		var track = StyleBoxFlat.new()
-		track.bg_color = Color("46586a") if style_name=="slider" else GOLD
+		track.bg_color = Color("456173") if style_name=="slider" else MENU_AMBER
+		if style_name=="grabber_area_highlight":track.bg_color = MENU_CYAN
 		track.set_corner_radius_all(2)
 		track.set_content_margin(SIDE_TOP,2)
 		track.set_content_margin(SIDE_BOTTOM,2)
@@ -1091,22 +989,27 @@ func pause_slider(title: String, row: Rect2, limits: Vector3, value: float, on_c
 	menu.add_child(slider)
 	return slider
 
+func draw_menu_glass(card: Rect2) -> void:
+	var style = menu_surface(Color(MENU_INK,.94),Color(MENU_CYAN,.48))
+	style.shadow_color = Color(0,0,0,.46)
+	style.shadow_size = 18
+	draw_style_box(style,card)
+	var rim = Color(MENU_CYAN,.1)
+	var clear = Color(MENU_CYAN,0)
+	var left = card.position
+	var right = left+Vector2(card.size.x,0)
+	draw_polygon(PackedVector2Array([left,right,right+Vector2(0,90),left+Vector2(0,90)]),
+		PackedColorArray([rim,rim,clear,clear]))
+	draw_line(left+Vector2(24,1),left+Vector2(100,1),MENU_AMBER,3)
+
 func draw_pause() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color(.06,.09,.12,.58))
+	draw_rect(Rect2(Vector2.ZERO,size),Color(MENU_INK,.56))
 	death_marks()
 	var card = pause_card()
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color("17242f")
-	style.set_corner_radius_all(12)
-	style.set_border_width_all(1)
-	style.border_color = Color(GOLD,.48)
-	style.shadow_color = Color(0,0,0,.32)
-	style.shadow_size = 12
-	draw_style_box(style,card)
+	draw_menu_glass(card)
 	var top = card.position
-	draw_line(top+Vector2(24,1),top+Vector2(100,1),GOLD,3)
 	draw_texture_rect(PAUSE_ICON,Rect2(top+Vector2(24,24),Vector2(30,30)),false)
-	label(tr("PAUSED"),top+Vector2(64,52),34)
+	label(tr("PAUSED"),top+Vector2(64,51),34,MENU_WHITE)
 	var names = ["Touch sensitivity" if game.touch_mode else "Sensitivity","Camera motion","Music"]
 	var icons = [AIM_ICON,MOTION_ICON,MUSIC_ICON]
 	if game.touch_mode:
@@ -1115,26 +1018,15 @@ func draw_pause() -> void:
 	if touch_inset_available:
 		names.append("Control inset")
 		icons.append(INSET_ICON)
-	var row_style = StyleBoxFlat.new()
-	row_style.bg_color = Color("1f2e3c")
-	row_style.set_corner_radius_all(6)
 	for index in range(names.size()):
 		var row = pause_row(card,index)
-		draw_style_box(row_style,row)
+		draw_line(row.position,row.position+Vector2(row.size.x,0),Color(MENU_CYAN,.17),1)
 		draw_texture_rect(icons[index],Rect2(row.position+Vector2(14,14),Vector2(26,26)),false)
-		label(tr(names[index]),row.position+Vector2(52,36),24)
+		label(tr(names[index]),row.position+Vector2(52,36),24,MENU_WHITE)
 
 func results_button(texture: Texture2D, rect: Rect2, action: String, primary: bool, tooltip: String) -> Button:
 	var button = menu_button("",rect,action,primary,tooltip)
 	button.accessibility_name = tooltip.get_slice(" · ",0)
-	for state_name in ["normal","hover","pressed","focus"]:
-		var style = button.get_theme_stylebox(state_name).duplicate()
-		style.set_corner_radius_all(8)
-		if not primary and state_name!="focus":
-			style.bg_color = Color("754c87")
-			if state_name=="hover":style.bg_color = style.bg_color.lightened(.15)
-			if state_name=="pressed":style.bg_color = style.bg_color.darkened(.15)
-		button.add_theme_stylebox_override(state_name,style)
 	var icon = TextureRect.new()
 	icon.name = "Icon"
 	icon.texture = texture
@@ -1142,12 +1034,10 @@ func results_button(texture: Texture2D, rect: Rect2, action: String, primary: bo
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.size = Vector2(76,76)
+	icon.modulate = MENU_INK if primary else MENU_WHITE
+	icon.size = Vector2(44,44)
 	icon.position = (rect.size-icon.size)*.5
 	button.add_child(icon)
-	button.pivot_offset = button.size*.5
-	button.button_down.connect(func():button.scale = Vector2.ONE*.96)
-	button.button_up.connect(func():button.scale = Vector2.ONE)
 	return button
 
 func results_best_center(center: Vector2, earned_badges: bool) -> Vector2:
@@ -1160,7 +1050,7 @@ func results_record_label(center: Vector2) -> void:
 	record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	record.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	record.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	record.add_theme_color_override("font_color",GOLD)
+	record.add_theme_color_override("font_color",MENU_AMBER)
 	record.add_theme_font_size_override("font_size",30)
 	menu.add_child(record)
 	record.size = record.get_minimum_size()
@@ -1168,58 +1058,45 @@ func results_record_label(center: Vector2) -> void:
 
 func draw_results() -> void:
 	var c = size*.5
-	draw_rect(Rect2(Vector2.ZERO,size),Color(.06,.09,.12,.38))
-	var card = StyleBoxFlat.new()
-	card.bg_color = Color(.08,.12,.17,.94)
-	card.set_corner_radius_all(12)
-	card.set_border_width_all(1)
-	card.border_color = Color(GOLD,.5)
-	card.shadow_color = Color(0,0,0,.25)
-	card.shadow_size = 14
+	draw_rect(Rect2(Vector2.ZERO,size),Color(MENU_INK,.5))
 	var earned_badges = not game.rules.mission and not game.achievements.run_unlocks.is_empty()
 	var half = Vector2(276,250) if earned_badges else Vector2(238,220)
-	draw_style_box(card,Rect2(c-half,half*2))
-	draw_line(c+Vector2(-46,1-half.y),c+Vector2(46,1-half.y),GOLD,3)
+	draw_menu_glass(Rect2(c-half,half*2))
 	if game.rules.mission:
 		var success = game.rules.outcome=="SUCCESS"
-		label(tr("DEFUSED" if success else "FAILED"),c+Vector2(0,-125),56,GOLD if success else WHITE,true)
-		label("%d / 3 C4"%game.rules.completed.size(),c+Vector2(0,-53),34,WHITE,true)
+		label(tr("DEFUSED" if success else "FAILED"),c+Vector2(0,-125),56,MENU_AMBER if success else MENU_WHITE,true)
+		label("%d / 3 C4"%game.rules.completed.size(),c+Vector2(0,-53),34,MENU_WHITE,true)
 		var detail = tr("%.1f s")%game.rules.elapsed if success else tr("TIME EXPIRED" if game.rules.outcome=="TIMEOUT" else "KILLED")
-		label(detail,c+Vector2(0,8),26,WHITE,true)
-		if success and game.best_mission>0:label(tr("BEST %.1f s")%game.best_mission,c+Vector2(0,54),20,GOLD,true)
+		label(detail,c+Vector2(0,-4),26,MENU_WHITE,true)
+		if success and game.best_mission>0:label(tr("BEST %.1f s")%game.best_mission,c+Vector2(0,36),22,MENU_CYAN,true)
 		return
 	var score_y = c.y-(90 if earned_badges else 0)
 	var score = str(game.rules.kills)
 	var score_size = 104 if score.length()<=3 else 80
 	var width = font.get_string_size(score,HORIZONTAL_ALIGNMENT_LEFT,-1,score_size).x
-	var left = c.x-(76+18+width)*.5
-	draw_texture_rect(KILLS_ICON,Rect2(Vector2(left,score_y-146),Vector2(76,76)),false)
-	label(score,Vector2(left+94,score_y-70),score_size,WHITE)
+	var left = c.x-(56+18+width)*.5
+	draw_texture_rect(SKULL_ICON,Rect2(Vector2(left,score_y-131),Vector2(56,56)),false,MENU_CYAN)
+	label(score,Vector2(left+74,score_y-70),score_size,MENU_WHITE)
 	c = results_best_center(c,earned_badges)
 	var best = str(game.best)
 	var best_width = font.get_string_size(best,HORIZONTAL_ALIGNMENT_LEFT,-1,34).x
 	var row_left = c.x-(42+12+best_width)*.5
 	var trophy_rect = Rect2(Vector2(row_left,c.y-17),Vector2(42,42))
-	if game.new_record:
-		draw_circle(trophy_rect.get_center(),31,Color(GOLD,.12))
-		draw_arc(trophy_rect.get_center(),30,0,TAU,48,Color(GOLD,.6),1.5,true)
 	draw_texture_rect(TROPHY_ICON,trophy_rect,false)
-	label(best,Vector2(row_left+54,c.y+16),34,GOLD)
-	draw_line(c+Vector2(-174,66),c+Vector2(174,66),Color(WHITE,.16),1)
+	label(best,Vector2(row_left+54,c.y+16),34,MENU_AMBER)
+	draw_line(c+Vector2(-174,66),c+Vector2(174,66),Color(MENU_CYAN,.22),1)
 
 func warm_destroy_notice() -> void:
-	var notice := tr("DESTROY ALL")
-	var notice_font := (font if notice=="DESTROY ALL" else FRENZY_FONT_ZH) as FontFile
-	if not notice_font:return
-	for size in [66,82]:
-		for i in range(notice.length()):
-			var code := notice.unicode_at(i)
-			for outline_size in [0,3]:
-				notice_font.render_range(0,Vector2i(size,outline_size),code,code)
+	if game.state!="LOADING" or not loading_cover.is_visible_in_tree():return
+	var sample := Node2D.new()
+	sample.show_behind_parent = true
+	loading_cover.add_child(sample)
+	sample.draw.connect(draw_destroy_notice.bind(size*.5,sample),CONNECT_ONE_SHOT)
+	RenderingServer.frame_post_draw.connect(sample.queue_free,CONNECT_ONE_SHOT)
 
-func draw_destroy_notice(center: Vector2) -> void:
+func draw_destroy_notice(center: Vector2, canvas: CanvasItem = self) -> void:
 	var text_size = 66 if game.touch_mode else 82
-	var opacity = smoothstep(0,.22,destroy_time)
+	var opacity = smoothstep(0,.22,destroy_time) if canvas==self else 1.
 	var settle = smoothstep(0,.12,DESTROY_NOTICE_DURATION-destroy_time)
 	var scale_factor = 1.0 if game.reduced_motion else lerpf(1.08,1,settle)
 	var notice = tr("DESTROY ALL")
@@ -1233,12 +1110,12 @@ func draw_destroy_notice(center: Vector2) -> void:
 		widths.append(extent)
 		width += extent
 	var baseline = Vector2(-width*.5,text_size*.32)
-	draw_set_transform(center-Vector2(0,96),0,Vector2.ONE*scale_factor)
+	canvas.draw_set_transform(center-Vector2(0,96),0,Vector2.ONE*scale_factor)
 	for i in range(words.size()):
-		draw_string_outline(notice_font,baseline,words[i],HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,3,Color(INK,.85*opacity))
-		draw_string(notice_font,baseline,words[i],HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,Color(WHITE if i==0 else Color("ffb557"),opacity))
+		canvas.draw_string_outline(notice_font,baseline,words[i],HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,3,Color(INK,.85*opacity))
+		canvas.draw_string(notice_font,baseline,words[i],HORIZONTAL_ALIGNMENT_LEFT,-1,text_size,Color(WHITE if i==0 else Color("ffb557"),opacity))
 		baseline.x += widths[i]+gap
-	draw_set_transform(Vector2.ZERO)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 func draw_badge_toast() -> void:
 	if badge_toasts.is_empty():return
@@ -1248,10 +1125,10 @@ func draw_badge_toast() -> void:
 	var width = font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x+66
 	var pos = Vector2(size.x-38-width,91)
 	if not game.reduced_motion:pos.x += 12*(1-alpha)
-	draw_rect(Rect2(pos,Vector2(width,46)),Color(INK,.92*alpha))
-	draw_rect(Rect2(pos,Vector2(3,46)),Color(GOLD,alpha))
-	draw_texture_rect(badge[3],Rect2(pos+Vector2(9,7),Vector2(32,32)),false,Color(WHITE,alpha))
-	label(title,pos+Vector2(49,31),24,Color(WHITE,alpha))
+	draw_rect(Rect2(pos,Vector2(width,46)),Color(MENU_INK,.92*alpha))
+	draw_rect(Rect2(pos,Vector2(3,46)),Color(MENU_AMBER,alpha))
+	draw_texture_rect(TROPHY_ICON,Rect2(pos+Vector2(9,7),Vector2(32,32)),false,Color(Color.WHITE,alpha))
+	label(title,pos+Vector2(49,31),24,Color(MENU_WHITE,alpha))
 
 func _draw() -> void:
 	if game == null:return
@@ -1261,12 +1138,19 @@ func _draw() -> void:
 		var fed = game.loading.rounds
 		var count = mini(20,int(fed))
 		var incoming = smoothstep(0,1,fmod(fed,1.0)) if count<20 else 0.0
-		draw_magazine_body(loading_magazine_rect(),count,16*incoming,incoming)
+		if game.uses_cinema(game.arena.map_id) and game.comedy_mode.is_empty():
+			var dock: float = game.loading.dock_progress()
+			var body := magazine_rect()
+			var target := minf(1.,body.size.x/218.)
+			var zoom := lerpf(1.65 if game.touch_mode else 2.1,target,dock)
+			var center: Vector2 = size*.5+Vector2.DOWN*game.loading.seating_offset(game.reduced_motion)
+			var anchor := (center+Vector2(109,26.5)*zoom).lerp(body.end,dock)
+			draw_cinema_magazine(anchor,zoom,count,incoming)
+		else:
+			draw_magazine_body(loading_magazine_rect(),count,incoming)
 		return
 	if state == "TITLE":
-		var gutters = title_gutters()
-		for i in range(TITLE_WORDS.size()):
-			draw_string(font,title_word_position(i,gutters),TITLE_WORDS[i],HORIZONTAL_ALIGNMENT_LEFT,-1,106 if game.touch_mode else 160,Color.WHITE)
+		draw_title_menu()
 		return
 	if state == "RESULTS":
 		if results_frame_pending:
@@ -1316,7 +1200,6 @@ func _draw() -> void:
 	elif cinema and game.comedy_mode.is_empty():
 		draw_cinema_stock()
 	else:draw_magazine()
-	if not cinema or not game.comedy_mode.is_empty():draw_grenade_stock()
 	if state=="RUNNING" and game.respawn_time<=0 and go_time>0:
 		var opacity = smoothstep(0,.65,go_time)
 		label(tr("GO"),c+Vector2(0,22),70,Color(WHITE,opacity),true)
@@ -1364,8 +1247,7 @@ func draw_rear_aim_warning() -> void:
 	if direction==Vector2.ZERO:return
 	var center = edge_position(direction)
 	if game.touch_mode and center.y>=size.y-1:
-		var ammo_top = magazine_rect(false).position.y if game.rules.mission else grenade_stock_rect(0).position.y
-		center.y = ammo_top-8
+		center.y = magazine_rect(false).position.y-8
 	var elapsed: float = enemy.aim_duration-enemy.windup
 	var opacity = lerpf(.96,.54,smoothstep(.07,.23,elapsed))
 	var extent = minf(1,size.y/810.0)*.92
@@ -1395,6 +1277,23 @@ func damage_mark_on_screen(mark: Dictionary) -> bool:
 	var camera: Camera3D = game.player.camera
 	return is_instance_valid(mark.attacker) and camera.is_position_in_frustum(mark.point)
 
+func draw_damage_arc(center: Vector2, radius: float, angle: float, half: float, width: float, tint: Color, fade: float) -> void:
+	const HALO = [
+		Vector2(4.8,.03),Vector2(3.75,.05),Vector2(3,.075),
+		Vector2(2.35,.11),Vector2(1.85,.17),Vector2(1.4,.28),
+	]
+	var start := angle-half
+	var end := angle+half
+	var glow := tint*tint
+	draw_arc(center,radius,start,end,24,Color(INK,.8*fade),width+3,true)
+	for layer in HALO:
+		var spread: float = width*layer.x
+		var padding := (spread-width)*.28/radius
+		draw_arc(center,radius,start-padding,end+padding,24,Color(glow,layer.y*fade),spread,true)
+	draw_arc(center,radius,start,end,24,Color(tint,fade),width,true)
+	var inset := width*.55/radius
+	draw_arc(center,radius,start+inset,end-inset,24,Color(tint.lerp(Color.WHITE,.82),fade),maxf(1.25,width*.34),true)
+
 func draw_damage_marks(center: Vector2) -> void:
 	if game.finale_active:return
 	var radius := clampf(minf(size.x,size.y)*.16,64,140)
@@ -1404,10 +1303,9 @@ func draw_damage_marks(center: Vector2) -> void:
 		var half := deg_to_rad(lerpf(13,24,mark.strength))
 		var width := lerpf(5,9,mark.strength)
 		var tint := BLAST_ARC if mark.kind=="explosion" else BULLET_ARC
-		draw_arc(center,radius,angle-half,angle+half,20,Color(INK,.8*fade),width+4,true)
-		draw_arc(center,radius,angle-half,angle+half,20,Color(tint,fade),width,true)
+		draw_damage_arc(center,radius,angle,half,width,tint,fade)
 		if mark.kind=="explosion":
-			draw_arc(center,radius+width+5,angle-half*.7,angle+half*.7,16,Color(tint,.7*fade),3,true)
+			draw_damage_arc(center,radius+width+5,angle,half*.7,3,tint,.7*fade)
 		if damage_mark_on_screen(mark):
 			draw_attacker_mark(mark.attacker.global_position+Vector3.UP*2.2,Color(tint,fade),1.0)
 
@@ -1464,27 +1362,36 @@ func draw_cinema_reticle(center: Vector2) -> void:
 	draw_circle(center,3.,Color("06141dcc"),true,-1.,true)
 	draw_circle(center,1.65,FERRY_AMBER,true,-1.,true)
 
+func draw_cinema_digits(text: String, pos: Vector2, font_size: int, tint: Color, opacity: float = 1.) -> void:
+	const HALO = [Vector2(16,.06),Vector2(10,.1),Vector2(6,.19),Vector2(3,.38)]
+	pos.x -= font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x*.5
+	var glow := tint*tint
+	for layer in HALO:
+		draw_string_outline(font,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,int(layer.x),Color(glow,layer.y*opacity))
+	draw_string(font,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color(tint.lerp(Color.WHITE,.8),opacity))
+
 func draw_cinema_stock() -> void:
-	var slot := grenade_stock_rect(0)
-	var anchor := slot.get_center()
-	draw_rect(Rect2(anchor-Vector2(22,19),Vector2(83,38)),Color("08141cd9"))
-	draw_texture_rect(FERRY_STOCK,Rect2(anchor-Vector2(10,12),Vector2(20,24)),false)
-	label("%02d"%game.grenade_stock,anchor+Vector2(29,9),27,Color.WHITE,true)
 	if game.ammo==game.MAGAZINE_SIZE and game.reload_time<=0:return
+	var on_model: bool = game.player.has_visible_ammo_display()
 	var body := magazine_rect()
 	var count: int = game.ammo if game.reload_time<=0 else game.reload_start_ammo+floori(reload_rounds_fed())
+	draw_cinema_magazine(body.end,minf(1.,body.size.x/218.),count,0.,not on_model)
+
+func draw_cinema_magazine(anchor: Vector2, zoom: float, count: int, incoming: float = 0., show_number: bool = true) -> void:
 	var color := cinema_ammo_color(count)
-	var stock_scale := Vector2.ONE*minf(1.,body.size.x/218.)
-	draw_set_transform(body.end,0,stock_scale)
-	draw_rect(Rect2(-218,-53,218,53),Color("08141cd9"))
-	label("%02d"%count,Vector2(-181,-12),43,color,true)
+	draw_set_transform(anchor,0,Vector2.ONE*zoom)
+	if show_number:
+		draw_rect(Rect2(-218,-53,218,53),Color("08141cd9"))
+		draw_cinema_digits("%02d"%count,Vector2(-181,-12),43,color)
+	else:
+		draw_rect(Rect2(-160,-43,160,35),Color("08141ca6"))
 	for index in game.MAGAZINE_SIZE:
-		draw_rect(cinema_tick(index),color if index<count else Color("63717a"))
-	for offset in ejections.size():
-		var age := ejections[-1-offset]
-		if age>=CINEMA_EJECT_TIME:break
-		var spent: int = game.ammo+offset
-		draw_cinema_ejection(body.end,stock_scale,spent,age)
+		draw_rect(cinema_tick(index),color if index<count else Color("48555f"))
+	if incoming>0.:
+		var tick := cinema_tick(count)
+		tick.position.y += tick.size.y*(1.-incoming)
+		tick.size.y *= incoming
+		draw_rect(tick,Color.WHITE)
 	draw_set_transform(Vector2.ZERO)
 
 func cinema_tick(index: int) -> Rect2:
@@ -1493,36 +1400,20 @@ func cinema_tick(index: int) -> Rect2:
 func cinema_ammo_color(count: int) -> Color:
 	return FERRY_AMBER if count<=5 else FERRY_CYAN
 
-func draw_cinema_ejection(anchor: Vector2, stock_scale: Vector2, spent: int, age: float) -> void:
-	var progress := age/CINEMA_EJECT_TIME
-	var tint := cinema_ammo_color(spent)
-	var origin := cinema_tick(spent).get_center()
-	draw_set_transform(anchor+origin*stock_scale,0,stock_scale)
-	var pulse := 1.-smoothstep(0.,.75,progress)
-	draw_rect(Rect2(-2,-9.5,4,5),Color(tint.lerp(Color.WHITE,.55),pulse))
-	if game.reduced_motion:return
-	var travel := Vector2(23.*progress,-112.*progress+69.*progress*progress)
-	var fade := 1.-smoothstep(.42,1.,progress)
-	var tail := travel.normalized()
-	var length := minf(25.,travel.length())
-	draw_line(travel-tail*length,travel,Color(tint,.34*fade),3.,true)
-	draw_line(travel-tail*length*.78,travel,Color(tint,.85*fade),1.,true)
-	draw_set_transform(anchor+(origin+travel)*stock_scale,progress*1.55,stock_scale)
-	draw_texture_rect(FERRY_ROUND,Rect2(-6,-12,12,24),false,Color(tint,fade))
-
 func draw_cinema_score() -> void:
 	var seconds := ceili(game.rules.remaining())
-	var color := FERRY_AMBER if seconds>10 else Color("ff6448").lerp(Color.WHITE,time_pulse*.55)
+	var timer_tint := FERRY_AMBER if seconds>10 else Color("ff6448")
+	var color := timer_tint if seconds>10 else timer_tint.lerp(Color.WHITE,time_pulse*.55)
 	draw_set_transform(Vector2(size.x*.5,18),0,Vector2.ONE*(.85 if game.touch_mode else 1.))
 	draw_texture_rect(FERRY_SCORE,Rect2(-132,0,264,54),false)
 	stopwatch(Vector2(-93,26),color)
-	label("%02d:%02d"%[seconds/60,seconds%60],Vector2(-38,36),34,Color.WHITE,true)
+	draw_cinema_digits("%02d:%02d"%[seconds/60,seconds%60],Vector2(-38,36),34,timer_tint)
 	skull(Vector2(40,26),23)
-	label("%02d"%game.rules.kills,Vector2(79,36),34,Color.WHITE.lerp(FERRY_AMBER,kill_pop*2.),true)
+	draw_cinema_digits("%02d"%game.rules.kills,Vector2(79,36),34,FERRY_CYAN.lerp(FERRY_AMBER,kill_pop*2.))
 	for index in 60:
 		var height := 5 if index%5==0 else 3
 		draw_rect(Rect2(-104+index*3.5,52-height,2,height),color if index<seconds else Color("507181"))
-	if multi_time>0:label("+%d"%kill_group,Vector2(79,82),26,Color(FERRY_AMBER,smoothstep(0,.35,multi_time)),true)
+	if multi_time>0:draw_cinema_digits("+%d"%kill_group,Vector2(79,82),26,FERRY_AMBER,smoothstep(0,.35,multi_time))
 	draw_set_transform(Vector2.ZERO)
 
 func draw_top_summary() -> void:
@@ -1574,6 +1465,17 @@ func draw_top_summary() -> void:
 func draw_finale_edges() -> void:
 	if not game.finale_active:return
 	var age = game.finale_elapsed
+	if game.uses_cinema(game.arena.map_id) and game.comedy_mode.is_empty():
+		var pulse := smoothstep(0.,.15,age)*(1.-smoothstep(.15,.86,age))
+		var rim := Color(FERRY_AMBER,pulse*(.12 if game.reduced_motion else .42))
+		var clear := Color(FERRY_AMBER,0.)
+		var corners := PackedVector2Array([Vector2.ZERO,Vector2(size.x,0),size,Vector2(0,size.y)])
+		for index in 4:
+			var start := corners[index]
+			var end := corners[(index+1)%4]
+			var reach := (size*.5-(start+end)*.5).normalized()*size.y*.19
+			draw_polygon(PackedVector2Array([start,end,end+reach,start+reach]),PackedColorArray([rim,rim,clear,clear]))
+		return
 	var expansion = smoothstep(0,.28,age)
 	if expansion<=0:return
 	for i in range(24):

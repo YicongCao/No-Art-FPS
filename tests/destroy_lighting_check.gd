@@ -14,9 +14,11 @@ func check() -> void:
 		if game.title_frame_ready:break
 	assert(game.title_frame_ready and game.nav_ready)
 	game.qa_mode = true
+	game.reduced_motion = false
 	game.set_physics_process(false)
 	game.player.set_process_unhandled_input(false)
-	await check_map("yard")
+	assert(game.arena.map_id=="sandgate")
+	await check_map("sandgate")
 	for path in [game.PARK_SESSION_PATH,game.FERRY_SESSION_PATH,game.STUDIO_SESSION_PATH]:
 		await game.select_session(path)
 		assert(game.nav_ready and game.title_frame_ready and game.session.resource_path==path)
@@ -35,6 +37,7 @@ func check_map(map_id: String) -> void:
 	var lights: Array[SpotLight3D] = []
 	var moving: Array[SpotLight3D] = []
 	var normal_environment: Environment = game.world_environment.environment
+	var original_fill := normal_environment.ambient_light_color
 	var park_sky: ShaderMaterial
 	match map_id:
 		"amusement_park":
@@ -66,10 +69,9 @@ func check_map(map_id: String) -> void:
 	arena._process(0)
 	for i in range(moving.size()):
 		assert(before[i].angle_to(moving[i].global_basis.get_rotation_quaternion())<.04)
-	if map_id=="yard":
-		assert(game.world_environment.environment.background_color==Color("e88c49"))
-	else:
-		assert(game.world_environment.environment==normal_environment)
+	assert(game.world_environment.environment==normal_environment)
+	assert(normal_environment.ambient_light_color.is_equal_approx(original_fill))
+	if not lights.is_empty():
 		var colors = {}
 		for light in lights:
 			assert(light.visible and not colors.has(light.light_color))
@@ -86,6 +88,8 @@ func check_map(map_id: String) -> void:
 		assert(is_equal_approx(park_sky.get_shader_parameter("nightfall"),.5))
 		game.menu_action("resume")
 	game.rules.elapsed = 47.0
+	game._physics_process(0.)
+	assert(not game.frenzy_light.running and normal_environment.ambient_light_color!=original_fill)
 	arena._process(0)
 	assert(is_equal_approx(arena.sweep_elapsed(),49.0))
 	if map_id=="amusement_park":
@@ -127,7 +131,7 @@ func assert_reset(lights: Array[SpotLight3D], colors: Array[Color], environment:
 func place_camera(map_id: String) -> void:
 	var target: Vector3
 	match map_id:
-		"yard":return
+		"sandgate":return
 		"amusement_park":
 			game.player.position = Vector3(0,.05,8.8)
 			target = Vector3(0,2.55,.4)

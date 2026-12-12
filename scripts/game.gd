@@ -128,6 +128,7 @@ var nav_ready = false
 var rng = RandomNumberGenerator.new()
 var qa_mode = false
 var music: AudioStreamPlayer
+var destroy_music_player: AudioStreamPlayer
 var music_output_latency = 0.0
 var last_music_position = 0.0
 var music_volume = .7
@@ -135,6 +136,7 @@ var loading = LoadingTransition.new()
 var load_ticket = 0
 var opening_prepared = false
 var destroy_effects_warmed = false
+var destroy_line_material: Material
 var headshot_effects_warmed = false
 var enemy_model: PackedScene
 var rusher_model: PackedScene
@@ -142,6 +144,7 @@ var title_frame_ready = false
 var title_session_id = DefaultSession.session_id
 var remember_title_selection = true
 var destroy_active = false
+var frenzy_light := preload("res://scripts/maps/frenzy_light.gd").new()
 var finale_active = false
 var finale_elapsed = 0.0
 var collecting_finale_fx = false
@@ -362,8 +365,11 @@ func apply_map_lighting() -> void:
 	if is_instance_valid(player):player.set_map_outline(arena.map_id)
 	if OS.has_feature("web"):apply_frame_budget(int(JavaScriptBridge.eval("window.noArtTargetFPS?.()||60")))
 
-func set_destroy_active(active: bool) -> void:
+func set_destroy_active(active: bool, transition: bool = false) -> void:
 	if destroy_active==active:return
+	var animate := active and transition and not reduced_motion and uses_cinema(arena.map_id)
+	if animate:frenzy_light.capture(self)
+	elif not active:frenzy_light.reset()
 	destroy_active = active
 	arena.set_destroy_lighting(active)
 	if arena.map_id=="yard":
@@ -373,6 +379,7 @@ func set_destroy_active(active: bool) -> void:
 			JavaScriptBridge.eval("window.noArtSetDestroySky?.("+JSON.stringify(sky)+")")
 
 	if arena.has_node("MapLookdev"):arena.get_node("MapLookdev").apply_state(active)
+	if animate:frenzy_light.begin(self)
 
 func score_record_key() -> String:
 	return "score_%s_v%d"%[session.session_id,session.layout_version]
@@ -581,6 +588,7 @@ func reset_run_state() -> void:
 	achievements.start_round()
 	hud.reset_badge_toasts()
 	set_destroy_active(false)
+	if rules.destroy_duration>0 and not session.round_music:warm_destroy_music()
 	finale_active = false
 	hud.destroy_time = 0
 	kill_group_count = 0
@@ -617,7 +625,6 @@ func reset_run_state() -> void:
 	hud.damage_marks.clear()
 	clear_killer()
 	hud.kill_pop = 0
-	hud.reset_magazine()
 
 func request_run() -> void:
 	if switching_session or not title_frame_ready or state not in ["TITLE","RESULTS","PAUSED"]:return
@@ -635,7 +642,6 @@ func request_run() -> void:
 	# not later when the asynchronous loading animation finishes.
 	if OS.has_feature("web"):capture_pointer()
 	else:Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	hud.reset_magazine()
 	hud.health_shade = 0
 	hud.headshot_confirm = 0
 	hud.hit = 0
@@ -773,13 +779,38 @@ func prepare_loaded_run(ticket: int) -> void:
 	loading.report(1)
 	loading.work_complete = true
 
+func warm_destroy_music() -> void:
+	if not destroy_music_player:
+		destroy_music_player = AudioStreamPlayer.new()
+		add_child(destroy_music_player)
+	destroy_music_player.stream = session.destroy_music if session.destroy_music else DESTROY_MUSIC
+	destroy_music_player.volume_db = -80.
+	destroy_music_player.play()
+	destroy_music_player.stream_paused = true
+
+func start_destroy_music() -> void:
+	var cue: AudioStream = session.destroy_music if session.destroy_music else DESTROY_MUSIC
+	if destroy_music_player and destroy_music_player.stream==cue and destroy_music_player.has_stream_playback():
+		music.stop()
+		var previous := music
+		music = destroy_music_player
+		destroy_music_player = previous
+		music.volume_db = previous.volume_db
+		music.stream_paused = false
+		if web_music_sync:web_music_sync.player = music
+	else:
+		music.stream = cue
+		music.play()
+	if web_music_sync:web_music_sync.start_track(rules.elapsed)
+
 func warm_map_destroy_lighting(ticket: int) -> void:
 	if DisplayServer.get_name()=="headless":return
 	# Submit frenzy light/shaft variants behind the loading cover, before combat.
 	hud.warm_destroy_notice()
 	var yaw: float = player.rotation.y
 	set_destroy_active(true)
-	if OS.has_feature("web"):
+	if arena.map_id=="last_ferry":arena.pose_searchlight(rules.duration-rules.destroy_duration)
+	if OS.has_feature("web") or (state=="LOADING" and uses_cinema(arena.map_id)):
 		# Effects also need the active frenzy light variants, not only daylight.
 		await warm_destroy_effects(ticket)
 		if ticket!=load_ticket:return
@@ -789,6 +820,7 @@ func warm_map_destroy_lighting(ticket: int) -> void:
 		if ticket!=load_ticket:return
 	player.rotation.y = yaw
 	set_destroy_active(false)
+	if arena.map_id=="last_ferry":arena.pose_searchlight(0.)
 	await loading_frame()
 
 func warm_destroy_effects(ticket: int) -> void:
@@ -800,18 +832,40 @@ func warm_destroy_effects(ticket: int) -> void:
 		var fx = CombatFX.new()
 		fx.game = self
 		effects.add_child(fx)
+		var glint: Sprite3D
 		match stage:
 			0:
 				var bolt = FlameBolt.new()
 				fx.add_child(bolt)
 				bolt.set_segment(at-eye.global_basis.x*.3,at+eye.global_basis.x*.3,eye.global_position)
+				if not OS.has_feature("web"):
+					var overlay := ShaderMaterial.new()
+					overlay.shader = preload("res://assets/shaders/armor_hit.gdshader")
+					overlay.set_shader_parameter("damage_level",2)
+					bolt.material_overlay = overlay
 				fx.flame(at+Vector3.UP*.4,.3,Color("ef7833"))
-			1:fx.chunk(at,Vector3.ONE*.25,Color("b65745"),Vector3.ZERO)
-			2:fx.bloom(at,.35,Color("f2d084"))
-			3:fx.add_piece(CombatFX.Shape.ORB,at,Vector3.ONE*.12,Color("efaf58"),Vector3.ZERO)
-		fx.show_pieces()
+			1:
+				fx.name = "SceneryImpact"
+				fx.chunk(at,Vector3.ONE*.25,Color("b65745"),Vector3.ZERO)
+				fx.add_piece(CombatFX.Shape.ORB,at+eye.global_basis.x*.3,Vector3.ONE*.12,Color("efaf58"),Vector3.ZERO)
+				if uses_cinema(arena.map_id):
+					var line := ShotLine.new()
+					fx.add_child(line)
+					line.set_segment(at-eye.global_basis.x,at+eye.global_basis.x,.025)
+					destroy_line_material = line.material_override
+			2:
+				fx.bloom(at,.35,Color("f2d084"))
+				if enemies.get_child_count()>0:
+					var actor := enemies.get_child(0) as Enemy
+					actor.update_glint(at+eye.global_basis.x*.5,.5)
+					glint = actor.glint
+			3:
+				fx.chunk(at,Vector3.ONE*.15,Color("ffb557"),Vector3.ZERO)
+				fx.add_piece(CombatFX.Shape.ORB,at+eye.global_basis.x*.3,Vector3.ONE*.12,Color("efaf58"),Vector3.ZERO)
+		fx.show_pieces(stage!=3)
 		await loading_frame()
 		if ticket!=load_ticket:return
+		if glint:glint.hide()
 		fx.queue_free()
 	await warm_headshot_effects(ticket)
 	if ticket!=load_ticket:return
@@ -842,6 +896,8 @@ func apply_frame_budget(target: int = 60) -> void:
 	var refresh := float(JavaScriptBridge.eval("window.noArtRefreshHz?.()||60"))
 	Engine.max_fps = 0 if absf(refresh-target)<5 else target
 	get_viewport().scaling_3d_scale = preload("res://scripts/performance/frame_budget.gd").scale_for(get_viewport().size,target,web_render_tier,touch_mode)
+	if player and player.outline and uses_cinema(arena.map_id):
+		player.outline.material_override.set_shader_parameter("compact_ao",touch_mode or web_render_tier>0)
 	if touch_mode:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		sun.directional_shadow_max_distance = 32.0 if web_render_tier==0 else 24.0
@@ -928,6 +984,7 @@ func clear_round() -> void:
 	if browser_audio:browser_audio.stop()
 	if web_music_sync:web_music_sync.suspend()
 	if music:music.stop()
+	if destroy_music_player:destroy_music_player.stream = null
 
 func remove_comedy_toilet() -> void:
 	if not is_instance_valid(comedy_toilet):return
@@ -1206,18 +1263,16 @@ func _physics_process(delta: float) -> void:
 		if finale_elapsed>=rules.finale_duration-.000001:finish_run()
 		return
 	rules.tick(delta)
+	if frenzy_light.running:frenzy_light.update(self)
 	if not rules.active:
 		if rules.finale_duration>0:start_finale()
 		else:finish_run()
 		return
 	if rules.destroy_duration>0 and not destroy_active and rules.remaining()<=rules.destroy_duration+.000001:
-		set_destroy_active(true)
+		set_destroy_active(true,true)
 		hud.go_time = 0
 		hud.destroy_time = hud.DESTROY_NOTICE_DURATION
-		if not session.round_music:
-			music.stream = session.destroy_music if session.destroy_music else DESTROY_MUSIC
-			music.play()
-			if web_music_sync:web_music_sync.start_track(rules.elapsed)
+		if not session.round_music:start_destroy_music()
 	update_grenades(delta)
 	if grenade_pressed:request_grenade()
 	invulnerable = maxf(0,invulnerable-delta)
@@ -1235,7 +1290,6 @@ func _physics_process(delta: float) -> void:
 			player.gun.show()
 			health = MAX_HEALTH
 			ammo = MAGAZINE_SIZE
-			hud.reset_magazine()
 			reload_time = 0
 			invulnerable = 1.5
 	fire_time = maxf(0,fire_time-delta)
@@ -1338,7 +1392,6 @@ func shoot() -> void:
 		reload_weapon()
 		return
 	ammo -= 1
-	hud.ammo_fired()
 	rules.shots += 1
 	fire_time = .1
 	player.recoil = 1
@@ -1509,11 +1562,9 @@ func launch_grenade() -> void:
 	grenades.append(grenade)
 	grenade_stock -= 1
 	sync_grenade_stock()
-	hud.grenade_eject_time = hud.GRENADE_EJECT_DURATION
 
 func clear_grenades() -> void:
 	grenade_throw_time = 0
-	hud.grenade_eject_time = 0
 	for grenade in grenades:
 		grenade.get_parent().remove_child(grenade)
 		grenade.queue_free()

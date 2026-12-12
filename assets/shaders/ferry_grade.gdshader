@@ -5,6 +5,7 @@ uniform sampler2D scene : hint_screen_texture, repeat_disable, filter_linear_mip
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 uniform bool compact_ao = false;
 uniform float aim_focus : hint_range(0.,1.) = 0.;
+uniform float frenzy_phase : hint_range(0.,1.) = 0.;
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy,1.,1.);
@@ -42,7 +43,7 @@ float contact_shade(vec2 uv, vec2 screen, mat4 projection) {
 void fragment() {
 	vec3 color = textureLod(scene,SCREEN_UV,0.).rgb;
 	vec3 haze = textureLod(scene,SCREEN_UV,3.).rgb;
-	vec3 glare = textureLod(scene,SCREEN_UV,5.).rgb;
+	vec3 glare = compact_ao ? haze : textureLod(scene,SCREEN_UV,5.).rgb;
 	vec3 bloom = max(haze-.58,vec3(0.))*.21 + max(glare-.48,vec3(0.))*.13;
 	float highlight = max(color.r,max(color.g,color.b));
 	bloom += max(textureLod(scene,SCREEN_UV,1.75).rgb-.68,vec3(0.))*.36;
@@ -52,6 +53,16 @@ void fragment() {
 	vec2 corner = SCREEN_UV - .5;
 	float grain = fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711,.00584))))-.5;
 	vec3 graded = (color + bloom + shadows) * (1.-.68*dot(corner,corner));
+	if (frenzy_phase > 0.) {
+		vec2 frame = corner * vec2(1.55,1.);
+		float radius = length(frame);
+		float front = radius - mix(.03,1.22,frenzy_phase);
+		float wave = exp2(-56.*front*front);
+		float edge = smoothstep(.08,.64,radius) * (1.-aim_focus*.55);
+		float pulse = wave * edge * smoothstep(0.,.15,frenzy_phase);
+		graded += pulse * (vec3(.15,.058,.012) + bloom * .54 + haze * vec3(.075,.045,.01));
+		graded *= 1.-vec3(.025,.085,.095)*edge*exp2(-36.*(front-.19)*(front-.19))*smoothstep(0.,.17,frenzy_phase);
+	}
 	if (aim_focus > 0.) {
 		vec2 lens = corner * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.);
 		float radius = length(lens);

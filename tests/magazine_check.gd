@@ -22,21 +22,21 @@ func _ready() -> void:
 		game.fire_time = 0
 		game.shoot()
 		assert(game.ammo==remaining)
-		assert(game.hud.ejections.size()==1,"Every accepted shot must eject one casing")
 		if cinema and remaining in [19,5,0]:
-			await check_cinema_ejection(remaining)
-		elif remaining==19:
-			await get_tree().create_timer(.06).timeout
-			await capture("magazine-ejection")
-		await get_tree().create_timer(.52).timeout
-		assert(game.hud.ejections.is_empty(),"Casing animation must expire")
+			await check_dimmed_tick(remaining)
+		if cinema and remaining==19:
+			assert(game.player.has_visible_ammo_display())
+			assert(game.player.ammo_display.displayed==remaining)
+			await check_pixels(remaining,"magazine-on-model")
+			game.player.gun.hide()
+			assert(not game.player.has_visible_ammo_display())
 		var filename = "magazine-%02d"%remaining if remaining in [19,8,0] else ""
 		await check_pixels(remaining,filename)
+		if cinema and remaining==19:game.player.gun.show()
 	assert(game.reload_time>0,"Empty magazine must automatically reload")
 	game.fire_time = 0
 	game.shoot()
 	assert(game.ammo==0,"Reload cannot fire a phantom round")
-	assert(game.hud.ejections.is_empty(),"Rejected shots must not eject casings")
 	game.pause_run()
 	game.set_physics_process(true)
 	var reload_before = game.reload_time
@@ -53,7 +53,6 @@ func _ready() -> void:
 	# Check the rendered loading sequence at settled cartridge boundaries.
 	for starting in [0,14,19]:
 		game.ammo = starting
-		game.hud.reset_magazine()
 		game.reload_weapon()
 		var base_y = game.hud.magazine_rect().position.y
 		var missing = 20-starting
@@ -106,11 +105,11 @@ func _ready() -> void:
 		game.shoot()
 	game.reload_weapon()
 	game.shoot()
-	assert(game.hud.ejections.size()==6)
+	assert(game.ammo==14)
 	game.pause_run()
-	var animation_before = game.hud.ejections.duplicate()
+	var fed_before: float = game.hud.reload_rounds_fed()
 	await get_tree().create_timer(.2).timeout
-	assert(game.hud.ejections==animation_before,"Pause freezes shell animation")
+	assert(game.hud.reload_rounds_fed()==fed_before,"Pause freezes the magazine")
 	game.menu_action("resume")
 	await get_tree().create_timer(.52).timeout
 	await check_pixels(14)
@@ -175,7 +174,7 @@ func check_pixels(expected: int, filename: String = "") -> void:
 		for index in game.MAGAZINE_SIZE:
 			var center: Vector2 = body.end+game.hud.cinema_tick(index).get_center()*minf(1.,body.size.x/218.)
 			var pixel: Color = image.get_pixelv(Vector2i(center*scale))
-			if matches_tint(pixel,lit if index<expected else Color("63717a")):matches += 1
+			if matches_tint(pixel,lit if index<expected else Color("48555f")):matches += 1
 		if hidden:assert(matches<game.MAGAZINE_SIZE,"Full magazine must hide after reload")
 		else:assert(matches==game.MAGAZINE_SIZE,"Unexpected Cinema tick colors at %d rounds"%expected)
 	else:
@@ -188,32 +187,22 @@ func check_pixels(expected: int, filename: String = "") -> void:
 func matches_tint(pixel: Color, tint: Color) -> bool:
 	return absf(pixel.r-tint.r)+absf(pixel.g-tint.g)+absf(pixel.b-tint.b)<.13
 
-func check_cinema_ejection(remaining: int) -> void:
+func check_dimmed_tick(remaining: int) -> void:
 	var hud = game.hud
-	hud.set_process(false)
 	var tint: Color = hud.FERRY_AMBER if remaining<=5 else hud.FERRY_CYAN
 	var body: Rect2 = hud.magazine_rect()
 	var origin: Vector2 = body.end+hud.cinema_tick(remaining).get_center()
-	var samples := {"launch":.033,"flight":.09,"reduced":.033,"settled":.24}
-	for sample in samples:
-		game.reduced_motion = sample=="reduced"
-		hud.ejections[0] = samples[sample]
-		hud.queue_redraw()
-		var image := await capture("eject-%02d-%s"%[remaining,sample])
+	for sample in 2:
+		if sample==1:await get_tree().create_timer(.075).timeout
+		var image := await capture("dim-%02d-%d"%[remaining,sample])
 		var scale: Vector2 = Vector2(image.get_size())/hud.size
-		if sample=="reduced":
-			var cap := image.get_pixelv(Vector2i((origin+Vector2.UP*7)*scale))
-			var base := image.get_pixelv(Vector2i(origin*scale))
-			assert(cap.get_luminance()>base.get_luminance()+.25,"Reduced motion must highlight the spent tick")
-		var top := -24 if sample=="launch" else -48
-		var region := Rect2i((origin+Vector2(-2,top))*scale,Vector2(24,16)*scale)
+		assert(matches_tint(image.get_pixelv(Vector2i(origin*scale)),Color("48555f")))
+		var region := Rect2i((origin+Vector2(-2,-48))*scale,Vector2(24,30)*scale)
 		var lit := 0
 		for column in range(region.position.x,region.end.x):
 			for row in range(region.position.y,region.end.y):
 				if matches_tint(image.get_pixel(column,row),tint):lit += 1
-		if sample in ["launch","flight"]:assert(lit>=5,"Shot must lift out of the spent tick and clear the panel")
-		else:assert(lit<5,"Reduced or expired shot must stay clear of the playfield")
-	hud.set_process(true)
+		assert(lit<5,"Spent rounds should stay dim inside the panel")
 
 func capture(filename: String) -> Image:
 	await get_tree().process_frame

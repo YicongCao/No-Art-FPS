@@ -44,8 +44,8 @@ func _ready() -> void:
 	# Exercise the actual text button hitbox, rather than directly firing its signal.
 	var button = game.hud.fire_button
 	assert(button is Button and button.text=="FIRE" and button.get_theme_constant("outline_size")==0)
-	assert(button.get_theme_color("font_color")==Color.WHITE)
-	assert(button.get_theme_stylebox("normal").bg_color==Color("754c87"))
+	assert(button.get_theme_color("font_color")==Color("081520"))
+	assert(button.get_theme_stylebox("normal").bg_color==Color("ffb358"))
 	assert(button.get_theme_font("font").resource_path=="res://assets/fonts/Rajdhani-Bold.ttf")
 	click_button(button)
 	assert(game.state=="LOADING","FIRE click starts loading immediately")
@@ -122,7 +122,9 @@ func _ready() -> void:
 	await capture("loading-go-finished")
 	frame_intervals.sort()
 	var report = {"first_loading_frame_ms":first_cover_ms,"loading_p95_frame_ms":frame_intervals[int(frame_intervals.size()*.95)],"loading_max_frame_ms":frame_intervals.back(),"note":"Rendered automated FIRE click and transition, 60 fps cap; not human input latency or a cross-device performance guarantee."}
-	FileAccess.open("res://artifacts/loading-check.json",FileAccess.WRITE).store_string(JSON.stringify(report,"  "))
+	var output := "res://artifacts/local/cinema/"
+	assert(DirAccess.make_dir_recursive_absolute(output)==OK)
+	FileAccess.open(output+"loading-check.json",FileAccess.WRITE).store_string(JSON.stringify(report,"  "))
 	print("LOADING_RENDERED_SEQUENCE_PASS ",JSON.stringify(report))
 	# Retry also prepares a new round behind the cover; cancel via real Escape input.
 	game.pause_run()
@@ -173,9 +175,9 @@ func _ready() -> void:
 	assert(game.hud.menu.has_node("defuse"),"The entry remains available after switching maps")
 	print("DUST_TITLE_UNLOCK_PASS")
 	game.clear_round()
-	for filename in captures:captures[filename].save_png("res://artifacts/"+filename+".png")
+	for filename in captures:assert(captures[filename].save_png(output+filename+".png")==OK)
 	await get_tree().create_timer(.3).timeout
-	print("LOADING_CHECK_PASS: white Rajdhani text/purple button, frozen first frame/shared shade, staged prep, 17-round cap, wipe then dock, immediate GO/input/timer, fade/pause, retry/cancel, early click, focus, resize")
+	print("LOADING_CHECK_PASS: amber Cinema button, frozen first frame/shared shade, staged prep, 17-round cap, wipe then dock, immediate GO/input/timer, fade/pause, retry/cancel, early click, focus, resize")
 	get_tree().quit()
 
 func capture(filename: String) -> void:

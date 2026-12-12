@@ -18,6 +18,8 @@ const VIEWMODEL_LAYER = 1 << 17
 const ComedyFX = preload("res://scripts/comedy_fx.gd")
 const Grenade = preload("res://scripts/grenade.gd")
 const CinemaFlare = preload("res://scripts/cinema_flare.gd")
+const PelagicDisplay = preload("res://scripts/pelagic_display.gd")
+var ammo_display: PelagicDisplay
 var glint: CinemaFlare
 var camera: Camera3D
 var body_shape: CollisionShape3D
@@ -131,6 +133,8 @@ func set_weapon_style(mode: String) -> void:
 					coat.set_shader_parameter("roughness",finish[2])
 					part.material_override = coat
 		if key=="pelagic":
+			ammo_display = PelagicDisplay.new()
+			model.add_child(ammo_display)
 			glint = CinemaFlare.new(Color("8cddff"),.47)
 			model.add_child(glint)
 			glint.position = Vector3(-.049,.32,-.126)
@@ -144,7 +148,18 @@ func set_weapon_style(mode: String) -> void:
 	weapon_mode = mode
 	active_model = weapon_models[key]
 	active_model.show()
+	sync_ammo_display()
 	if outline:sync_aim_focus()
+
+func has_visible_ammo_display() -> bool:
+	return is_instance_valid(ammo_display) and ammo_display.readable(camera)
+
+func sync_ammo_display() -> void:
+	if not ammo_display or ammo_display.get_parent()!=active_model:return
+	var count: int = game.ammo
+	if game.reload_time>0 and game.hud:
+		count = game.reload_start_ammo+floori(game.hud.reload_rounds_fed())
+	ammo_display.set_count(count)
 
 func weapon_muzzle() -> Vector3:
 	match weapon_mode:
@@ -278,6 +293,7 @@ func _process(delta: float) -> void:
 		gun.position.y -= reload_phase*.18
 		gun.rotation.z -= reload_phase*.25
 	if game:animate_grenade_throw()
+	sync_ammo_display()
 	if glint and glint.get_parent()==active_model:
 		var key: Vector3 = gun.global_basis.orthonormalized().inverse()*game.sun.global_basis.z
 		var alignment := Vector2(key.x,key.z).normalized().dot(Vector2(.32,-.95).normalized())
