@@ -17,6 +17,8 @@ const RIFLE_POST_DISTANCE = .80
 const VIEWMODEL_LAYER = 1 << 17
 const ComedyFX = preload("res://scripts/comedy_fx.gd")
 const Grenade = preload("res://scripts/grenade.gd")
+const CinemaFlare = preload("res://scripts/cinema_flare.gd")
+var glint: CinemaFlare
 var camera: Camera3D
 var body_shape: CollisionShape3D
 var gun: Node3D
@@ -109,16 +111,30 @@ func set_weapon_style(mode: String) -> void:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			part.layers |= VIEWMODEL_LAYER
 			if key=="pelagic":
+				const FINISHES = {
+					"graphite":[Color("303d49"),.84,.43],
+					"carbon":[Color("161d24"),.12,.63],
+					"ceramic":[Color("475460"),.76,.46],
+					"titanium":[Color("9ba7ae"),.91,.35],
+					"bronze":[Color("b57449"),.86,.37],
+					"oxide":[Color("965131"),.78,.44],
+				}
 				var base := part.get_active_material(0) as StandardMaterial3D
-				if base and not base.emission_enabled:
+				var label := base.resource_name.get_slice(".",0) if base else ""
+				if FINISHES.has(label) and not base.emission_enabled:
+					var finish: Array = FINISHES[label]
 					var coat := ShaderMaterial.new()
-					coat.shader = preload("res://assets/shaders/ferry_finish.gdshader")
+					coat.shader = preload("res://assets/shaders/cinema_pelagic.gdshader")
 					coat.set_shader_parameter("detail_noise",preload("res://assets/textures/rain_market/surface_noise.png"))
-					coat.set_shader_parameter("paint",base.albedo_color)
-					coat.set_shader_parameter("metalness",base.metallic)
-					coat.set_shader_parameter("roughness",base.roughness)
-					coat.set_shader_parameter("detail_scale",5.)
+					coat.set_shader_parameter("paint",finish[0])
+					coat.set_shader_parameter("metalness",finish[1])
+					coat.set_shader_parameter("roughness",finish[2])
 					part.material_override = coat
+		if key=="pelagic":
+			glint = CinemaFlare.new(Color("8cddff"),.47)
+			model.add_child(glint)
+			glint.position = Vector3(-.049,.32,-.126)
+			glint.hide()
 		if not mode.is_empty():
 			var sticker = ComedyFX.sprite(ComedyFX.ROACH_ART[0] if mode=="roach" else ComedyFX.SPLAT,.18)
 			sticker.position = Vector3(-.146,.028,.09)
@@ -128,6 +144,7 @@ func set_weapon_style(mode: String) -> void:
 	weapon_mode = mode
 	active_model = weapon_models[key]
 	active_model.show()
+	if outline:sync_aim_focus()
 
 func weapon_muzzle() -> Vector3:
 	match weapon_mode:
@@ -178,6 +195,13 @@ func reset_aim() -> void:
 	set_aim_requested(false)
 	aim_blend = 0.0
 	camera.fov = HIP_FOV
+	sync_aim_focus()
+
+func sync_aim_focus() -> void:
+	var paint := outline.material_override as ShaderMaterial
+	if paint.shader!=preload("res://assets/shaders/ferry_grade.gdshader"):return
+	var focus := smoothstep(0.,1.,aim_blend) if weapon_mode.is_empty() else 0.
+	paint.set_shader_parameter("aim_focus",focus*(.45 if game.reduced_motion else 1.))
 
 func aim_zoom() -> float:
 	return lerpf(1.0,AIM_ZOOM,smoothstep(0.0,1.0,aim_blend))
@@ -193,6 +217,7 @@ func update_aim(delta: float) -> void:
 	if next==aim_blend:return
 	aim_blend = next
 	camera.fov = rad_to_deg(2.0*atan(HIP_HALF_TAN/aim_zoom()))
+	sync_aim_focus()
 
 func _physics_process(delta: float) -> void:
 	if not enabled:return
@@ -253,6 +278,11 @@ func _process(delta: float) -> void:
 		gun.position.y -= reload_phase*.18
 		gun.rotation.z -= reload_phase*.25
 	if game:animate_grenade_throw()
+	if glint and glint.get_parent()==active_model:
+		var key: Vector3 = gun.global_basis.orthonormalized().inverse()*game.sun.global_basis.z
+		var alignment := Vector2(key.x,key.z).normalized().dot(Vector2(.32,-.95).normalized())
+		var strength := smoothstep(.947,.999,alignment)*smoothstep(-.12,.25,key.y)
+		glint.set_strength(strength*(.36 if game.reduced_motion else 1.25)*(1.-.63*aim_pose))
 
 func uses_iron_sights() -> bool:
 	return weapon_mode.is_empty()
@@ -282,6 +312,8 @@ func set_map_outline(map_id: String) -> void:
 	var paint := outline.material_override as ShaderMaterial
 	if game.uses_cinema(map_id):
 		paint.shader = preload("res://assets/shaders/ferry_grade.gdshader")
+		paint.set_shader_parameter("compact_ao",game.touch_mode)
+		sync_aim_focus()
 		return
 	paint.shader = preload("res://assets/shaders/comic_outline.gdshader")
 	var profile: Array = preload("res://scripts/maps/map_lookdev.gd").PROFILES.get(map_id,[.88,.7])

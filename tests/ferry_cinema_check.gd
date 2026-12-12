@@ -1,6 +1,7 @@
 extends SceneTree
 
 const OUTPUT = "res://artifacts/local/cinema/"
+const CinemaFlare = preload("res://scripts/cinema_flare.gd")
 var game: Node3D
 var rendered := DisplayServer.get_name()!="headless"
 
@@ -16,6 +17,7 @@ func check() -> void:
 		if game.title_frame_ready:break
 		await process_frame
 	game.qa_mode = true
+	game.reduced_motion = false
 	await game.select_session(game.FERRY_SESSION_PATH,"last_ferry")
 	assert(game.nav_ready and game.title_frame_ready)
 	var barrel = game.arena.barrels[0]
@@ -35,20 +37,44 @@ func check() -> void:
 	game.set_physics_process(false)
 	for actor in game.live_enemies():actor.set_physics_process(false)
 	await capture("opening")
+	var grade: ShaderMaterial = player.outline.material_override
+	player.rotation.y = deg_to_rad(90.)
+	await process_frame
+	await process_frame
+	assert(not player.glint.visible)
 	player.rotation.y = -.23
 	await capture("deck")
+	for frame in 2:await process_frame
+	assert(player.glint.visible)
+	assert(is_zero_approx(grade.get_shader_parameter("aim_focus")))
+	game.shoot()
+	assert(game.effects.get_children().any(func(effect):return effect is CinemaFlare))
+	if rendered:
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OUTPUT+"flash.png")==OK)
+	for frame in 14:await process_frame
+	assert(not game.effects.get_children().any(func(effect):return effect is CinemaFlare))
 	game.ammo = 4
 	player.set_aim_requested(true)
 	for frame in 16:await process_frame
 	assert(is_equal_approx(player.aim_blend,1.))
+	assert(is_equal_approx(grade.get_shader_parameter("aim_focus"),1.))
 	await capture("aim")
 	player.set_aim_requested(false)
 	game.reload_weapon()
 	assert(game.reload_time>0.)
 	game.reload_time *= .5
 	for frame in 12:await process_frame
+	assert(is_zero_approx(grade.get_shader_parameter("aim_focus")))
 	await capture("reload")
 	game.reload_time = 0.
+	game.reduced_motion = true
+	player.set_aim_requested(true)
+	for frame in 2:await process_frame
+	assert(is_equal_approx(grade.get_shader_parameter("aim_focus"),.45))
+	player.reset_aim()
+	assert(is_zero_approx(grade.get_shader_parameter("aim_focus")))
+	game.reduced_motion = false
 	game.ammo = game.MAGAZINE_SIZE
 	player.set_physics_process(false)
 	player.position = Vector3(-1.6,2.69,1.5)

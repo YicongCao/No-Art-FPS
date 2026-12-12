@@ -9,6 +9,7 @@ const RUSHER_MODEL = "res://assets/models/toy/rusher.glb"
 const RUSHER_ORANGE = Color("ee641c")
 static var rim_pass: ShaderMaterial
 static var mobile_paint: ShaderMaterial
+static var cinema_finishes := {}
 
 var game: Node
 var patrol_brain: Node
@@ -44,6 +45,7 @@ var dodge_cooldown = 0.0
 var burn_ticks = 0
 var burn_time = 0.0
 var orange: StandardMaterial3D
+var rush_finish: ShaderMaterial
 var age = 0.0
 var think = 0.0
 var attack = 1.8
@@ -101,9 +103,12 @@ func _ready() -> void:
 	var selected: PackedScene = model if model else load(("res://assets/models/toy/rusher_mobile.glb" if fast else "res://assets/models/toy/enemy_mobile.glb") if OS.has_feature("web") else (RUSHER_MODEL if fast else TOY_MODEL))
 	visual = selected.instantiate()
 	add_child(visual)
-	if selected.resource_path.ends_with("_mobile.glb"):apply_mobile_paint(visual)
+	var cinema: bool = game.uses_cinema(game.arena.map_id)
+	var mobile := selected.resource_path.ends_with("_mobile.glb")
+	if cinema:apply_cinema_finish(visual,mobile)
+	elif mobile:apply_mobile_paint(visual)
 	else:add_toy_rim(visual)
-	if fast:
+	if fast and not cinema:
 		orange = StandardMaterial3D.new()
 		orange.albedo_color = RUSHER_ORANGE
 		orange.roughness = .34
@@ -111,6 +116,7 @@ func _ready() -> void:
 		for part in ["Torso","Vest","Helmet","LeftArm","RightArm","LeftLeg","RightLeg"]:
 			var mesh = visual.find_child(part,true,false)
 			if mesh:mesh.material_override = orange
+	if fast:
 		knife_arm = Node3D.new()
 		visual.add_child(knife_arm)
 		knife_arm.position = Vector3(.3,1.4,0)
@@ -125,7 +131,7 @@ func _ready() -> void:
 		enemy_gun = visual.find_child("EnemyGun",true,false)
 		var broken_vest = visual.find_child("BrokenVest",true,false) as Node3D
 		if broken_vest:broken_vest.hide()
-	if game.uses_cinema(game.arena.map_id) and not OS.has_feature("web") and game.arena.has_node("MapLookdev"):
+	if cinema and not OS.has_feature("web") and game.arena.has_node("MapLookdev"):
 		game.arena.get_node("MapLookdev").dress_actor(visual)
 	if game.state in ["RUNNING","LOADING"]:set_comedy_head(game.comedy_mode)
 	for part in ["LeftLeg","RightLeg","LeftArm","RightArm"]:
@@ -152,6 +158,39 @@ func _ready() -> void:
 	if game.arena.uses_patrol(home_zone):
 		var posts = game.arena.patrol_points(home_zone)
 		patrol_offset = 1 if position.distance_to(posts[0])<position.distance_to(posts[1]) else 0
+
+func apply_cinema_finish(model: Node3D, mobile: bool) -> void:
+	for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		for index in part.mesh.get_surface_count():
+			var source := part.get_active_material(index) as StandardMaterial3D
+			if not mobile and not source:continue
+			var visor := part.name=="Visor"
+			var chest := part.name in (["Vest","ChestPlate"] if mobile else ["ChestMark","ChestCoreGlow"])
+			var key := ("fast/" if fast else "normal/") + ("mobile" if mobile else source.resource_name)
+			if visor or chest:key += "/"+str(part.name)
+			if not cinema_finishes.has(key):
+				var finish := ShaderMaterial.new()
+				finish.shader = preload("res://assets/shaders/cinema_enemy.gdshader")
+				finish.set_shader_parameter("detail_noise",preload("res://assets/textures/rain_market/surface_noise.png"))
+				finish.set_shader_parameter("vertex_paint",mobile)
+				finish.set_shader_parameter("rusher",fast)
+				finish.set_shader_parameter("visor",visor)
+				finish.set_shader_parameter("chest",chest)
+				if not mobile:
+					var tint := source.albedo_color.srgb_to_linear()
+					finish.set_shader_parameter("surface_code",Vector4(tint.r,tint.g,tint.b,float(source.emission_enabled)))
+				cinema_finishes[key] = finish
+			var material: ShaderMaterial = cinema_finishes[key]
+			if fast and not visor and not chest and (mobile or source.resource_name=="toy_rush"):
+				if not rush_finish:
+					rush_finish = material.duplicate()
+					rush_finish.set_shader_parameter("rush_color",RUSHER_ORANGE)
+				material = rush_finish
+			part.set_surface_override_material(index,material)
+
+func set_rush_color(color: Color) -> void:
+	if rush_finish:rush_finish.set_shader_parameter("rush_color",color)
+	elif orange:orange.albedo_color = color
 
 static func apply_mobile_paint(model: Node3D) -> void:
 	if mobile_paint==null:
@@ -608,7 +647,7 @@ func recover_charge() -> void:
 	rush_time = .65
 	velocity.x = 0
 	velocity.z = 0
-	orange.albedo_color = RUSHER_ORANGE
+	set_rush_color(RUSHER_ORANGE)
 
 func process_rusher(delta: float) -> void:
 	var to_player = game.player.global_position-global_position
@@ -643,13 +682,13 @@ func process_rusher(delta: float) -> void:
 				speed = 0
 		"WINDUP":
 			rush_time -= delta
-			orange.albedo_color = Color("fff1b7") if int(rush_time*12)%2==0 else RUSHER_ORANGE
+			set_rush_color(Color("fff1b7") if int(rush_time*12)%2==0 else RUSHER_ORANGE)
 			knife_arm.rotation.x = lerpf(0,-2.35,clampf(1-rush_time/.4,0,1))
 			if rush_time<=0:
 				if in_front:
 					rush_state = "SLASH"
 					rush_time = .24
-					orange.albedo_color = RUSHER_ORANGE
+					set_rush_color(RUSHER_ORANGE)
 				else:
 					recover_charge()
 		"SLASH":

@@ -32,6 +32,7 @@ const Rules = preload("res://scripts/run_rules.gd")
 const LoadingTransition = preload("res://scripts/loading_transition.gd")
 const HeadshotFX = preload("res://scripts/headshot_fx.gd")
 const CombatFX = preload("res://scripts/combat_fx.gd")
+const CinemaFlare = preload("res://scripts/cinema_flare.gd")
 const ComedyFX = preload("res://scripts/comedy_fx.gd")
 const ComedyToilet = preload("res://scripts/comedy_toilet.gd")
 const Grenade = preload("res://scripts/grenade.gd")
@@ -749,6 +750,7 @@ func prepare_loaded_run(ticket: int) -> void:
 	# Warm the first shot's effect materials beneath the opaque loading cover.
 	var muzzle = player.weapon_muzzle()
 	spark(muzzle,Color("ffe19a"),.1,.035)
+	shot_flare(muzzle,true)
 	trace(muzzle,muzzle-Vector3(0,0,2),Color("fff1b7"),.025,.045)
 	var web = OS.has_feature("web")
 	var render_samples: Array[float] = []
@@ -1391,11 +1393,34 @@ func shoot() -> void:
 			effects.add_child(flame)
 			flame.fly(muzzle,target,player.camera)
 		elif water:trace(muzzle,target,ComedyFX.WATER,.045,.075)
-		elif not toy:trace(muzzle,target,Color("fff1b7"),.025,.045)
+		elif not toy:trace(muzzle,target,Color("fff1b7"),.011 if uses_cinema(arena.map_id) else .025,.045)
 		if toy:ComedyFX.fly(effects,comedy_mode,muzzle,target)
 		resolve_shot(result,origin,target,destroy_active)
-	spark(muzzle,ComedyFX.WATER if water and not destroy_active else Color("ffe19a"),.1,.035)
+	if not toy and uses_cinema(arena.map_id):
+		shot_flare(muzzle.move_toward(target,.23),true)
+	else:
+		spark(muzzle,ComedyFX.WATER if water and not destroy_active else Color("ffe19a"),.1,.035)
 	if ammo==0:reload_weapon()
+
+func shot_flare(point: Vector3, firing: bool) -> void:
+	if not comedy_mode.is_empty() or not uses_cinema(arena.map_id):return
+	var distance: float = player.camera.global_position.distance_to(point)
+	var width := 1.18 if firing else clampf(distance*.22,.12,2.4)
+	var strength: float = (2.1 if firing else 1.1)*(1.-player.aim_blend*.65)
+	if reduced_motion:strength *= .28
+	var flare := CinemaFlare.new(Color("ffb45c") if firing else Color("ff9044"),width)
+	flare.flash(effects,point,strength,.083 if firing else .115)
+	if reduced_motion or not firing or state!="RUNNING":return
+	var embers := CombatFX.new()
+	embers.game = self
+	embers.duration = .105
+	effects.add_child(embers)
+	for index in 6:
+		var phase: float = index*2.4+rules.shots*.71
+		var drift: Vector3 = player.camera.global_basis*Vector3(cos(phase),sin(phase),-.7)
+		var extent := Vector3.ONE*(.003 if index%2 else .005)
+		embers.add_piece(CombatFX.Shape.ORB,point+drift*.044,extent,Color("ffce68"),drift*(.7+index*.28))
+	embers.show_pieces(false)
 
 func enemy_from_hit(result: Dictionary) -> Node3D:
 	if result.is_empty():return null
@@ -1412,6 +1437,7 @@ func resolve_shot(result: Dictionary, origin: Vector3, target: Vector3, burning:
 	if state!="RUNNING" or not rules.active:return
 	if not result.is_empty():
 		var collider = result.collider
+		shot_flare(target+result.normal*.025,false)
 		if collider.has_meta("interactive_prop"):
 			collider.get_meta("interactive_prop").hit(collider.get_meta("target_id"),target,burning)
 			return
