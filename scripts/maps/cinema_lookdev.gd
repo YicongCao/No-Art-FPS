@@ -39,7 +39,7 @@ func classify(label: String) -> int:
 	if paint in ["patina","frame","cobalt","galvanized","aluminum"]:return 1
 	if paint in ["fern","foliage","moss","lawn","lawn_dark","palm_dark"]:return 5
 	if paint in ["linen","canvas"]:return 4
-	if paint in ["glass_blue","window"]:return 13
+	if paint in ["glass_blue","window"] or (paint=="glass" and arena.map_id=="palm_house"):return 13
 	if paint in ["glass","screen","display_glass","laptop_glass"]:return 10
 	if paint in ["tile_dark","terrazzo_dark"]:return 7
 	return super.classify(paint)
