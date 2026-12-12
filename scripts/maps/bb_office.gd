@@ -73,7 +73,7 @@ func set_destroy_lighting(active: bool) -> void:
 	if active:
 		pose_sweeps(sweep_elapsed())
 
-func update_power_fault(elapsed: float) -> void:
+func update_power_fault(elapsed: float, emit_sparks: bool = true) -> void:
 	if not arc:
 		return
 	var pulse = floori(elapsed/FAULT_INTERVAL)
@@ -103,7 +103,7 @@ func update_power_fault(elapsed: float) -> void:
 	add_arc_strip(middle,middle+Vector3(-.18,-.31,.12))
 	arc_mesh.surface_end()
 	arc_light.position = middle
-	spawn_power_sparks(to_global(middle))
+	if emit_sparks:spawn_power_sparks(to_global(middle))
 
 func add_arc_strip(from: Vector3, to: Vector3) -> void:
 	var direction = from.direction_to(to)

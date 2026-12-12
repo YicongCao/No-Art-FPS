@@ -814,6 +814,7 @@ func warm_map_destroy_lighting(ticket: int) -> void:
 		# Effects also need the active frenzy light variants, not only daylight.
 		await warm_destroy_effects(ticket)
 		if ticket!=load_ticket:return
+	if arena.map_id=="bb_office":arena.update_power_fault(arena.FAULT_INTERVAL,false)
 	for turn in range(4):
 		player.rotation.y = yaw+turn*PI*.5
 		await loading_frame()
