@@ -1,5 +1,7 @@
 float eight_rays(vec2 offset) {
-	vec2 local = abs(offset);
+	const float tilt = 8.0 * PI / 180.0;
+	vec2 axis_dir = vec2(cos(tilt), sin(tilt));
+	vec2 local = abs(vec2(dot(offset, axis_dir), dot(offset, vec2(-axis_dir.y, axis_dir.x))));
 	float axis = min(local.x,local.y);
 	float diagonal = abs(local.x-local.y)*.707107;
 	float radius = length(local);
