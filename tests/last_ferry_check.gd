@@ -7,6 +7,7 @@ func _initialize() -> void:
 	check.call_deferred()
 
 func check() -> void:
+	if DisplayServer.get_name()=="headless":root.size = Vector2i(1280,720)
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	for _frame in range(900):
@@ -23,6 +24,11 @@ func check() -> void:
 		assert(game.player.camera.is_position_in_frustum(target),"An offshore landmark is outside the opening view")
 
 	if DisplayServer.get_name()!="headless":
+		var look = ferry.get_node("MapLookdev")
+		assert(look.deck.get_shader_parameter("reflection_tex")==look.reflection.get_texture())
+		assert(look.water.get_shader_parameter("harbor_capture_active"))
+		for surface in ferry.get_node("Hull").find_children("*","MeshInstance3D",true,false):
+			assert(not (surface.layers & look.REFLECTION_LAYER))
 		DirAccess.make_dir_recursive_absolute("res://artifacts/local")
 		game.hud.title_frame.get_image().save_png("res://artifacts/local/ferry-opening.png")
 		await overview()
@@ -75,9 +81,10 @@ func check() -> void:
 	print("LAST_FERRY_PASS: reachable markers, both landmarks, 60-second round, replenishment, respawn, two-hit scenery, finale and reset")
 	game.state = "RESULTS"
 	game.clear_round()
-	if DisplayServer.get_name()=="headless":
-		var audio_deadline = Time.get_ticks_msec()+450
-		while Time.get_ticks_msec()<audio_deadline:await process_frame
+	game.queue_free()
+	await process_frame
+	var audio_deadline = Time.get_ticks_msec()+450
+	while Time.get_ticks_msec()<audio_deadline:await process_frame
 	quit()
 
 func overview() -> void:

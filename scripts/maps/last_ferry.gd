@@ -19,6 +19,12 @@ func _ready() -> void:
 	port_searchlight = SweepingLight.add_spot(mast,"PortSearchlight",Vector3(-2.95,7.8,0),
 		NEON_PORT,4.0,27.0,16.0,false)
 	SweepingLight.add_shaft(port_searchlight,22.0,.24,8.0,.21)
+	for light in [searchlight,port_searchlight]:
+		var shaft: MeshInstance3D = light.get_node("Shaft")
+		shaft.mesh.radial_segments = 48
+		shaft.material_override.shader = preload("res://assets/shaders/ferry_beam.gdshader")
+		shaft.material_override.set_shader_parameter("shaft_length",shaft.mesh.height)
+		SweepingLight.set_tint(light,light.light_color)
 	port_searchlight.hide()
 	pose_searchlight(0)
 

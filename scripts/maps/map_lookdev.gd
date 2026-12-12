@@ -26,18 +26,13 @@ var authored_ambient := Color.WHITE
 var receivers: Array[Dictionary] = []
 var fixture_count := 0
 var frenzy := false
-var mirror: Camera3D
-var reflection: SubViewport
-var reflection_elapsed := 0.0
-var water: ShaderMaterial
-const REFLECTION_LAYER = 1 << 19
 
 static func apply(map: Node3D, _environment: Environment) -> void:
  if not PROFILES.has(map.map_id):return
  if map.has_node("MapLookdev"):
   map.get_node("MapLookdev").apply_state(map.game.destroy_active)
   return
- var component = load("res://scripts/maps/map_lookdev.gd").new()
+ var component = load("res://scripts/maps/ferry_lookdev.gd" if map.map_id=="last_ferry" else "res://scripts/maps/map_lookdev.gd").new()
  component.name = "MapLookdev"
  component.arena = map
  map.add_child(component)
@@ -49,7 +44,6 @@ func setup() -> void:
  configure_fixtures()
  add_practicals()
  configure_atmosphere()
- if arena.map_id=="last_ferry" and DisplayServer.get_name()!="headless":configure_reflection()
  arena.set_meta("lookdev_v1",true)
  arena.set_meta("lookdev_materials",cache.size())
  arena.set_meta("lookdev_resources",cache)
@@ -82,7 +76,6 @@ func apply_state(active: bool) -> void:
  if not active:
   if arena.map_id in ["bb_office","night_studio","ginza_station","baggage_below"]:arena.game.sun.light_energy = .18
   elif arena.map_id=="snowline":arena.game.sun.light_energy = .48
-  elif arena.map_id=="last_ferry":arena.game.sun.light_energy = .22
  for entry in receivers:
   if entry.mode=="station":
    entry.node.visible=not active
@@ -295,7 +288,7 @@ func configure_fixtures() -> void:
   for node in arena.find_children("Lamp*","Node3D",true,false):
    if node.get_parent()==arena:add_receiver(node.global_position+Vector3(.2,3.2,0),Vector2(2.4,2.4),Color("ffce8a"),.4)
  else:
-  var wanted: Array = {"last_ferry":["lamp"],"hogwarts":["window","amber"],"snowline":["light"],"palm_house":["lamp"]}.get(id,[])
+  var wanted: Array = {"hogwarts":["window","amber"],"snowline":["light"],"palm_house":["lamp"]}.get(id,[])
   for mesh: MeshInstance3D in arena.find_children("*","MeshInstance3D",true,false):
    if not mesh.mesh or mesh.material_override:continue
    for surface in range(mesh.mesh.get_surface_count()):
@@ -303,11 +296,11 @@ func configure_fixtures() -> void:
     if not original or not original.resource_name in wanted:continue
     for at in fixture_centers(mesh,surface):
      if fixture_count>=120:break
-     add_receiver(at-Vector3.UP*.2,Vector2(2.8,2.8),Color("ffcb83"),.30 if id=="last_ferry" else .48)
+     add_receiver(at-Vector3.UP*.2,Vector2(2.8,2.8),Color("ffcb83"),.48)
  # Existing moving spots remain the authoritative source for stage/searchlight illumination.
  for light in arena.find_children("*","SpotLight3D",true,false):
-  if id in ["night_studio","last_ferry"]:
-   light.light_energy *= 1.1 if id=="last_ferry" else 1.65
+  if id=="night_studio":
+   light.light_energy *= 1.65
    light.spot_attenuation = .65
 
 func configure_atmosphere() -> void:
@@ -361,7 +354,7 @@ func add_receiver(at: Vector3, extent: Vector2, tint: Color, strength: float, mo
  var paint := ShaderMaterial.new();paint.shader=SPILL
  paint.set_shader_parameter("tint",tint);paint.set_shader_parameter("strength",strength)
  paint.set_shader_parameter("fixture_position",at)
- paint.set_shader_parameter("polish",0.65 if arena.map_id=="ginza_station" else (.25 if arena.map_id=="last_ferry" else 0.0))
+ paint.set_shader_parameter("polish",0.65 if arena.map_id=="ginza_station" else 0.0)
  var receiver := MeshInstance3D.new();receiver.mesh=shape;receiver.material_override=paint
  receiver.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  add_child(receiver)
@@ -384,23 +377,6 @@ func add_practicals() -> void:
   add_child(light)
   entry["light"]=light
 
-func configure_reflection() -> void:
- var sea := arena.get_node_or_null("HarborWater") as MeshInstance3D
- if not sea:return
- water=sea.material_override
- if not water:return
- for mesh: MeshInstance3D in arena.find_children("*","MeshInstance3D",true,false):
-  if mesh==sea:continue
-  if mesh.material_override is ShaderMaterial and mesh.material_override.shader not in surface_shaders.values():continue
-  mesh.layers |= REFLECTION_LAYER
- reflection=SubViewport.new();reflection.size=Vector2i(640,360)
- reflection.world_3d=get_viewport().world_3d
- reflection.render_target_update_mode=SubViewport.UPDATE_DISABLED
- add_child(reflection)
- mirror=Camera3D.new();mirror.cull_mask=REFLECTION_LAYER;mirror.far=250;mirror.near=.1
- reflection.add_child(mirror);mirror.current=true
- water.set_shader_parameter("reflection_tex",reflection.get_texture())
-
 func _process(delta: float) -> void:
  for entry in receivers:
   if entry.mode=="airport":
@@ -410,16 +386,3 @@ func _process(delta: float) -> void:
    entry["brightness"]=brightness
    entry.paint.set_shader_parameter("strength",entry.strength*brightness)
    if entry.has("light"):entry.light.light_energy=brightness
- if not mirror:return
- reflection_elapsed+=delta
- if reflection_elapsed<1.0/30.0:return
- reflection_elapsed=fmod(reflection_elapsed,1.0/30.0)
- var camera := get_viewport().get_camera_3d()
- if not camera:return
- var aspect := get_viewport().get_visible_rect().size.aspect()
- reflection.size=Vector2i(640,roundi(640/aspect))
- mirror.global_position=camera.global_position-Vector3.UP*2.0*(camera.global_position.y+3.72)
- mirror.look_at(mirror.global_position+(-camera.global_basis.z).bounce(Vector3.UP),camera.global_basis.y.bounce(Vector3.UP))
- mirror.fov=camera.fov;mirror.keep_aspect=camera.keep_aspect
- water.set_shader_parameter("harbor_capture_active",true)
- reflection.render_target_update_mode=SubViewport.UPDATE_ONCE

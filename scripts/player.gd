@@ -263,6 +263,7 @@ func teleport_to(pose: Transform3D) -> void:
 	camera.rotation.x = 0
 
 func set_map_outline(map_id: String) -> void:
+	outline.visible = map_id!="last_ferry"
 	var profile: Array = preload("res://scripts/maps/map_lookdev.gd").PROFILES.get(map_id,[.88,.7])
 	if map_id=="rain_market":profile=[.34,.08]
 	var paint := outline.material_override as ShaderMaterial
