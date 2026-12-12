@@ -32,7 +32,10 @@ static func apply(map: Node3D, _environment: Environment) -> void:
  if map.has_node("MapLookdev"):
   map.get_node("MapLookdev").apply_state(map.game.destroy_active)
   return
- var component = load("res://scripts/maps/ferry_lookdev.gd" if map.map_id=="last_ferry" else "res://scripts/maps/map_lookdev.gd").new()
+ var script := "res://scripts/maps/map_lookdev.gd"
+ if map.map_id=="last_ferry":script="res://scripts/maps/ferry_lookdev.gd"
+ elif map.game.uses_cinema(map.map_id):script="res://scripts/maps/cinema_lookdev.gd"
+ var component = load(script).new()
  component.name = "MapLookdev"
  component.arena = map
  map.add_child(component)

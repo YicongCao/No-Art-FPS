@@ -298,16 +298,23 @@ def snowline(scene):
         right = scene.random.uniform(-2.04,2.04)
         scene.rod("ice",(right,3.35,10.57),(right+.03,scene.random.uniform(2.91,3.27),10.59),
                   scene.random.uniform(.023,.061),.003,6)
-    for index in range(19):
-        angle = tau*index/19
-        right, back = 80*cos(angle),80*sin(angle)
-        peak = scene.random.uniform(17,41)
-        for step in range(7):
-            size = scene.random.uniform(12,26)
-            foot = (right+scene.random.uniform(-9,9),-6,back+scene.random.uniform(-9,9))
-            tip = (right+scene.random.uniform(-7,7),peak-scene.random.uniform(0,14),back+scene.random.uniform(-7,7))
-            scene.rod("basalt",foot,tip,size,.31,6)
-            scene.rod("ice",Vector(foot).lerp(Vector(tip),.62),tip,size*.399,.5,6)
+    points, faces = [], []
+    segments = 416
+    for row in range(22):
+        for index in range(segments):
+            angle = tau*(index+scene.random.uniform(-.23,.23))/segments
+            radius = 31+row*2.72+scene.random.uniform(-.72,.72)
+            summit = 14+2.8*sin(angle*8)+sin(angle*17)
+            slope = max(0,1-abs(row-summit)/16)
+            ridge = 39+8*sin(5*angle)+5*cos(19*angle)-9*abs(sin(13*angle+row*.088))
+            ridge -= 4*abs(sin(31*angle+row*.14))+2.4*abs(cos(67*angle-row*.23))
+            height = ridge*slope+scene.random.uniform(-1.25,1.25)-4 if row else -8
+            points.append((radius*cos(angle),height,radius*sin(angle)))
+            if row:
+                left = row*segments+index
+                right = row*segments+(index+1)%segments
+                faces.extend([(left-segments,right-segments,left),(left,right-segments,right)])
+    scene.mesh("basalt",points,faces)
 
 
 def hogwarts(scene):
@@ -348,12 +355,13 @@ def hogwarts(scene):
 
 
 def palm_house(scene):
-    def frond(origin, angle, length, lift):
+    def frond(origin, angle, length, lift, crown=False):
         direction = Vector((cos(angle),0,sin(angle)))
         across = Vector((-sin(angle),0,cos(angle)))
         def stem(fraction):
             return Vector(origin)+direction*length*fraction+Vector((0,lift*fraction+length*.31*sin(fraction*pi),0))
-        scene.curve("fern",[stem(step/6) for step in range(7)],.012,4)
+        if not crown:
+            scene.curve("fern",[stem(step/6) for step in range(7)],.012,4)
         for index in range(10):
             fraction = index/11
             for side in (-1,1):
@@ -363,6 +371,17 @@ def palm_house(scene):
                 ridge = base.lerp(tip,.46)+Vector((0,.046,0))
                 scene.mesh("foliage" if index%3 else "fern",
                            (base,ridge,stem(fraction+.094),tip),[(0,1,3),(1,2,3)])
+    crowns = [(-17,6.2,-17.8),(18,6.6,17.2),(-17,6.9,13.2),(19,6.4,-12.8),(-12,5.8,11.2),
+              (-3.95,5.9,6.39),(5.26,6.1,5.26),(-5.26,6,-5.08),(5.26,5.8,-5.08)]
+    for index in range(28):
+        side = index//7
+        offset = (index%7)/3.5-1
+        radius = (24.4+(index%3)*.9)*1.02
+        right, back = [(offset,-1),(1,offset),(-offset,1),(-1,-offset)][side]
+        crowns.append((right*radius,6.5+(index%4)*1.1,back*radius))
+    for center in crowns:
+        for leaf in range(13):
+            frond(center,leaf*tau/13,scene.random.uniform(2.3,3.86),scene.random.uniform(-1.52,.64),True)
     for side in (-1,1):
         for right, level, back in ((3.4,.01,10.54),(4.8,.01,9.83),(3.62,.07,15.91),
                                    (7.4,.75,3),(7.4,.75,-3),(3.55,.03,-10.4)):

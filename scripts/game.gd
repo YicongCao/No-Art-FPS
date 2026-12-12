@@ -348,6 +348,9 @@ func _ready() -> void:
 		qa.game = self
 		add_child(qa)
 
+func uses_cinema(map_id: String) -> bool:
+	return TITLE_SESSIONS.has(map_id) or CONCEPT_SESSIONS.has(map_id)
+
 func apply_map_lighting() -> void:
 	preload("res://scripts/maps/map_lookdev.gd").apply.call_deferred(arena,arena.environment_override)
 	world_environment.environment = arena.environment_override if arena.environment_override else daylight_environment

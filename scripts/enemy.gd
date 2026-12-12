@@ -125,7 +125,7 @@ func _ready() -> void:
 		enemy_gun = visual.find_child("EnemyGun",true,false)
 		var broken_vest = visual.find_child("BrokenVest",true,false) as Node3D
 		if broken_vest:broken_vest.hide()
-	if game.arena.map_id=="last_ferry" and not OS.has_feature("web") and game.arena.has_node("MapLookdev"):
+	if game.uses_cinema(game.arena.map_id) and not OS.has_feature("web") and game.arena.has_node("MapLookdev"):
 		game.arena.get_node("MapLookdev").dress_actor(visual)
 	if game.state in ["RUNNING","LOADING"]:set_comedy_head(game.comedy_mode)
 	for part in ["LeftLeg","RightLeg","LeftArm","RightArm"]:

@@ -97,7 +97,7 @@ func add_viewmodel_lights() -> void:
 
 func set_weapon_style(mode: String) -> void:
 	if active_model:active_model.hide()
-	var key := "pelagic" if mode.is_empty() and game.arena.map_id=="last_ferry" else mode
+	var key := "pelagic" if mode.is_empty() and game.uses_cinema(game.arena.map_id) else mode
 	if not weapon_models.has(key):
 		var asset = "res://assets/models/toy/rifle.glb"
 		if key=="pelagic":asset = "res://assets/models/ferry/pelagic.glb"
@@ -280,7 +280,7 @@ func teleport_to(pose: Transform3D) -> void:
 func set_map_outline(map_id: String) -> void:
 	set_weapon_style(weapon_mode)
 	var paint := outline.material_override as ShaderMaterial
-	if map_id=="last_ferry":
+	if game.uses_cinema(map_id):
 		paint.shader = preload("res://assets/shaders/ferry_grade.gdshader")
 		return
 	paint.shader = preload("res://assets/shaders/comic_outline.gdshader")

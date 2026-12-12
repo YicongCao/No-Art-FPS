@@ -71,8 +71,8 @@ func check() -> void:
 	game.state = "TITLE"
 	game.clear_round()
 	await game.select_session(game.SANDGATE_SESSION_PATH,"sandgate")
-	assert(player.active_model.scene_file_path.ends_with("/toy/rifle.glb"))
-	assert(player.outline.material_override.shader.resource_path.ends_with("/comic_outline.gdshader"))
+	assert(player.active_model.scene_file_path.ends_with("/pelagic.glb"))
+	assert(player.outline.material_override.shader.resource_path.ends_with("/ferry_grade.gdshader"))
 	await game.select_session(game.FERRY_SESSION_PATH,"last_ferry")
 	assert(player.active_model.scene_file_path.ends_with("/pelagic.glb"))
 	for mode in ["comedy","roach",""]:
