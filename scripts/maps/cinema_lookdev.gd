@@ -39,7 +39,8 @@ func classify(label: String) -> int:
 	if paint in ["patina","frame","cobalt","galvanized","aluminum"]:return 1
 	if paint in ["fern","foliage","moss","lawn","lawn_dark","palm_dark"]:return 5
 	if paint in ["linen","canvas"]:return 4
-	if paint in ["glass","screen","glass_blue","window","display_glass","laptop_glass"]:return 10
+	if paint in ["glass_blue","window"]:return 13
+	if paint in ["glass","screen","display_glass","laptop_glass"]:return 10
 	if paint in ["tile_dark","terrazzo_dark"]:return 7
 	return super.classify(paint)
 
@@ -53,18 +54,50 @@ func apply_weathering(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("mineral",MINERAL)
 	material.set_shader_parameter("detail_noise",DETAIL)
 
+func configure_glazing() -> void:
+	if arena.map_id not in ["bb_office","night_studio","palm_house","ginza_station","snowline"]:return
+	var glazing := ShaderMaterial.new()
+	glazing.shader = preload("res://assets/shaders/cinema_glass.gdshader")
+	glazing.set_shader_parameter("detail_noise",DETAIL)
+	glazing.set_shader_parameter("sky_tint",Color(LIGHTING[arena.map_id].fill))
+	glazing.set_shader_parameter("lamp_tint",Color(LIGHTING[arena.map_id].key))
+	glazing.set_shader_parameter("humid",arena.map_id=="palm_house")
+	if arena.map_id=="bb_office":
+		for pane in arena.get_node("Architecture").find_children("Glass*","MeshInstance3D",false,false):
+			pane.material_override = glazing
+	elif arena.map_id=="night_studio":
+		for partition in ["ControlPartition","NewsroomPartition"]:
+			arena.get_node("Props/"+partition+"/Glass").material_override = glazing
+	elif arena.map_id=="palm_house":
+		for pane in arena.get_node("Architecture/glasshouse_glass").find_children("*","MeshInstance3D",true,false):
+			pane.material_override = glazing
+		set_panes("Props/GlassBreach",glazing)
+	else:
+		var sealed := ShaderMaterial.new()
+		sealed.shader = SURFACING
+		sealed.set_shader_parameter("kind",13)
+		sealed.set_shader_parameter("base_color",Color("527894" if arena.map_id=="snowline" else "355364"))
+		apply_weathering(sealed)
+		if arena.map_id=="snowline":
+			set_panes("Architecture/observatory_drum",sealed)
+		else:
+			set_panes("Architecture/bridges",glazing)
+			set_panes("Architecture/island_platform",sealed)
+			set_panes("Architecture/side_passages",sealed)
+
+func set_panes(path: String, paint: ShaderMaterial) -> void:
+	for pane: MeshInstance3D in arena.get_node(path).find_children("*","MeshInstance3D",true,false):
+		for index in pane.mesh.get_surface_count():
+			var source := pane.mesh.surface_get_material(index)
+			if source and source.resource_name.get_slice(".",0)=="glass":
+				pane.set_surface_override_material(index,paint)
+
 func configure_materials() -> void:
 	var extension: Node3D = load("res://assets/models/cinema/%s.glb"%arena.map_id).instantiate()
 	extension.name = "CinemaSet"
 	arena.add_child(extension)
 	if arena.map_id=="snowline":arena.get_node("Architecture/ridge").hide()
-	if arena.map_id=="palm_house":
-		var glazing := ShaderMaterial.new()
-		glazing.shader = preload("res://assets/shaders/cinema_glass.gdshader")
-		glazing.set_shader_parameter("detail_noise",DETAIL)
-		glazing.set_shader_parameter("mineral",MINERAL)
-		for pane in arena.get_node("Architecture/glasshouse_glass").find_children("*","MeshInstance3D",true,false):
-			pane.material_override = glazing
+	configure_glazing()
 	dress_barrels()
 	super.configure_materials()
 	var floor_profile: Dictionary = FLOORS.get(arena.map_id,{})

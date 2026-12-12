@@ -1,6 +1,7 @@
 extends "res://scripts/maps/cinema_base.gd"
 
 const FINISH = preload("res://assets/shaders/ferry_finish.gdshader")
+const CLOUDS = preload("res://assets/textures/ferry_squall.png")
 var water: ShaderMaterial
 var deck := ShaderMaterial.new()
 var mist: MultiMeshInstance3D
@@ -27,6 +28,15 @@ func configure_materials() -> void:
 			if key=="deck":
 				mesh.set_surface_override_material(index,deck)
 				continue
+			if key=="glass":
+				if not cache.has(key):
+					var glazing := ShaderMaterial.new()
+					glazing.shader = preload("res://assets/shaders/ferry_glass.gdshader")
+					glazing.set_shader_parameter("cloudbank",CLOUDS)
+					glazing.set_shader_parameter("detail_noise",DETAIL)
+					cache[key] = glazing
+				mesh.set_surface_override_material(index,cache[key])
+				continue
 			if not cache.has(key):
 				var material := ShaderMaterial.new()
 				material.shader = FINISH
@@ -34,9 +44,9 @@ func configure_materials() -> void:
 				material.set_shader_parameter("paint",base.albedo_color)
 				material.set_shader_parameter("facade",key=="facade")
 				material.set_shader_parameter("tinted",base.vertex_color_use_as_albedo or key=="PropPaint")
-				if key in ["metal","steel","blue_light","glass"]:
+				if key in ["metal","steel","blue_light"]:
 					material.set_shader_parameter("metalness",.72)
-					material.set_shader_parameter("roughness",.13 if key=="glass" else .28)
+					material.set_shader_parameter("roughness",.28)
 				cache[key] = material
 			mesh.set_surface_override_material(index,cache[key])
 
@@ -72,7 +82,7 @@ func configure_fixtures() -> void:
 
 func configure_atmosphere() -> void:
 	var env: Environment = arena.environment_override
-	env.sky.sky_material.set_shader_parameter("cloudbank",preload("res://assets/textures/ferry_squall.png"))
+	env.sky.sky_material.set_shader_parameter("cloudbank",CLOUDS)
 	env.ambient_light_color = Color("a5c7e4")
 	env.ambient_light_energy = .48
 	env.fog_enabled = true

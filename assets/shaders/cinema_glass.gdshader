@@ -1,24 +1,30 @@
 shader_type spatial;
-render_mode blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
 
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap;
-uniform sampler2D mineral : repeat_enable, filter_linear_mipmap;
+uniform vec3 sky_tint : source_color;
+uniform vec3 lamp_tint : source_color;
+uniform bool humid;
 varying vec3 world;
-varying vec3 face;
 
 void vertex() {
 	world = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
-	face = abs(MODEL_NORMAL_MATRIX*NORMAL);
 }
 
 void fragment() {
-	vec2 surface = face.y>max(face.x,face.z) ? world.xz : vec2(world.x+world.z,world.y);
-	float run = texture(detail_noise,surface*vec2(2.7,.14)).r;
-	float grain = texture(mineral,surface*.63).r;
-	float film = smoothstep(.5,.75,run*.31+grain*.69);
-	float rim = pow(1.-abs(dot(NORMAL,VIEW)),3.);
-	ALBEDO = mix(vec3(.065,.23,.21),vec3(.36,.56,.51),film);
-	METALLIC = .45;
-	ROUGHNESS = .12+.29*film;
-	ALPHA = .13+.14*film+.41*rim;
+	vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);
+	float rim = pow(1. - clamp(abs(dot(NORMAL,VIEW)),0.,1.),4.);
+	vec2 surface = vec2(world.x + world.z,world.y + world.z * .17);
+	float film = texture(detail_noise,surface * vec2(.72,.065)).r;
+	float moisture = humid ? smoothstep(.48,.79,film) : 0.;
+	float sky = smoothstep(-.24,.67,ray.y + .055 * film);
+	vec2 ceiling = world.xz + ray.xz * (max(1.,4.7 - world.y) / max(.09,ray.y));
+	vec2 panel = abs(fract(ceiling / vec2(4.8,3.2)) - .5);
+	vec2 width = min(fwidth(ceiling) / vec2(4.8,3.2),vec2(.28));
+	vec2 strip = 1. - smoothstep(vec2(.19,.018),vec2(.22,.036) + width,panel);
+	float light = strip.x * strip.y * smoothstep(.12,.38,ray.y) * (1. - smoothstep(.035,.19,width.y));
+	float gleam = pow(max(0.,dot(ray,vec3(.602,.683,-.413))),48.);
+	vec3 tint = mix(vec3(.047,.16,.19),sky_tint,sky * .84);
+	ALBEDO = mix(tint,vec3(.57,.8,.76),moisture * .42) + lamp_tint * (light * .88 + gleam);
+	ALPHA = clamp(.078 + .092 * sky + .36 * rim + .075 * moisture + .16 * light + .21 * gleam,0.,.55);
 }

@@ -101,6 +101,19 @@ void fragment() {
 		rough = .15;
 		metal = .36;
 		bump = .0004;
+	} else if (kind==13) {
+		vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);
+		float rim = pow(1. - clamp(abs(dot(NORMAL,VIEW)),0.,1.),4.);
+		float sky = smoothstep(-.21,.45,ray.y + (dust - .5) * .09);
+		float glint = pow(max(0.,dot(ray,vec3(.602,.683,-.413))),56.);
+		float band = smoothstep(.68,.91,texture(detail_noise,ray.xz * .29 + world.xz * .014).r);
+		paint *= .52;
+		EMISSION = mix(vec3(.014,.032,.047),vec3(.21,.34,.46),sky) * (.6 + rim + band * .38)
+				+ vec3(.95,.8,.54) * glint * .6;
+		dirt *= .12;
+		metal = .19;
+		rough = .14;
+		bump = .00015;
 	} else {
 		paint = mix(paint,vec3(.39,.41,.38),chips*.61);
 		dirt = dirt*.63+(rock-.56)*.41;
