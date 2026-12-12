@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="72" viewBox="0 0 12 24" role="img" aria-label="Spent round">
+  <path fill="#fff" opacity=".16" d="M4 0h4l4 6v18H0V6z"/>
+  <path fill="#08141c" opacity=".9" d="M5 1h2l3 5v17H2V6z"/>
+  <path fill="#fff" d="M5.5 2h1L9 6.5V8H3V6.5zM3 9h6v10H3zm0 11h6v2H3z"/>
+  <path fill="#08141c" opacity=".38" d="M7 9h2v10H7z"/>
+</svg>

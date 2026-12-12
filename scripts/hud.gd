@@ -13,6 +13,8 @@ const PARK_THUMBNAIL = preload("res://assets/ui/maps/amusement-park.webp")
 const FERRY_THUMBNAIL = preload("res://assets/ui/maps/last-ferry.webp")
 const FERRY_SCORE = preload("res://assets/ui/ferry-score.svg")
 const FERRY_STOCK = preload("res://assets/ui/ferry-stock.svg")
+const FERRY_ROUND = preload("res://assets/ui/ferry-round.svg")
+const CINEMA_EJECT_TIME = .22
 const FERRY_AMBER = Color("ffb358")
 const FERRY_CYAN = Color("90eff9")
 const STUDIO_THUMBNAIL = preload("res://assets/ui/maps/night-studio.webp")
@@ -1471,14 +1473,42 @@ func draw_cinema_stock() -> void:
 	if game.ammo==game.MAGAZINE_SIZE and game.reload_time<=0:return
 	var body := magazine_rect()
 	var count: int = game.ammo if game.reload_time<=0 else game.reload_start_ammo+floori(reload_rounds_fed())
-	var color := FERRY_AMBER if count<=5 else FERRY_CYAN
-	draw_set_transform(body.end,0,Vector2.ONE*minf(1.,body.size.x/218.))
+	var color := cinema_ammo_color(count)
+	var stock_scale := Vector2.ONE*minf(1.,body.size.x/218.)
+	draw_set_transform(body.end,0,stock_scale)
 	draw_rect(Rect2(-218,-53,218,53),Color("08141cd9"))
 	label("%02d"%count,Vector2(-181,-12),43,color,true)
 	for index in game.MAGAZINE_SIZE:
-		var tick := Rect2(-149+index*7,-35,4,19)
-		draw_rect(tick,color if index<count else Color("63717a"))
+		draw_rect(cinema_tick(index),color if index<count else Color("63717a"))
+	for offset in ejections.size():
+		var age := ejections[-1-offset]
+		if age>=CINEMA_EJECT_TIME:break
+		var spent: int = game.ammo+offset
+		draw_cinema_ejection(body.end,stock_scale,spent,age)
 	draw_set_transform(Vector2.ZERO)
+
+func cinema_tick(index: int) -> Rect2:
+	return Rect2(-149+index*7,-35,4,19)
+
+func cinema_ammo_color(count: int) -> Color:
+	return FERRY_AMBER if count<=5 else FERRY_CYAN
+
+func draw_cinema_ejection(anchor: Vector2, stock_scale: Vector2, spent: int, age: float) -> void:
+	var progress := age/CINEMA_EJECT_TIME
+	var tint := cinema_ammo_color(spent)
+	var origin := cinema_tick(spent).get_center()
+	draw_set_transform(anchor+origin*stock_scale,0,stock_scale)
+	var pulse := 1.-smoothstep(0.,.75,progress)
+	draw_rect(Rect2(-2,-9.5,4,5),Color(tint.lerp(Color.WHITE,.55),pulse))
+	if game.reduced_motion:return
+	var travel := Vector2(23.*progress,-112.*progress+69.*progress*progress)
+	var fade := 1.-smoothstep(.42,1.,progress)
+	var tail := travel.normalized()
+	var length := minf(25.,travel.length())
+	draw_line(travel-tail*length,travel,Color(tint,.34*fade),3.,true)
+	draw_line(travel-tail*length*.78,travel,Color(tint,.85*fade),1.,true)
+	draw_set_transform(anchor+(origin+travel)*stock_scale,progress*1.55,stock_scale)
+	draw_texture_rect(FERRY_ROUND,Rect2(-6,-12,12,24),false,Color(tint,fade))
 
 func draw_cinema_score() -> void:
 	var seconds := ceili(game.rules.remaining())

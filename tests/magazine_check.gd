@@ -1,9 +1,13 @@
 extends Node
 
 var game: Node
+var cinema: bool
+const OUTPUT = "res://artifacts/local/magazine/"
 
 func _ready() -> void:
 	assert(DisplayServer.get_name()!="headless","Magazine check requires rendered pixels")
+	DirAccess.make_dir_recursive_absolute(OUTPUT)
+	cinema = game.uses_cinema(game.arena.map_id) and game.comedy_mode.is_empty()
 	Engine.max_fps = 60
 	game.start_run()
 	game.set_physics_process(false)
@@ -19,7 +23,9 @@ func _ready() -> void:
 		game.shoot()
 		assert(game.ammo==remaining)
 		assert(game.hud.ejections.size()==1,"Every accepted shot must eject one casing")
-		if remaining==19:
+		if cinema and remaining in [19,5,0]:
+			await check_cinema_ejection(remaining)
+		elif remaining==19:
 			await get_tree().create_timer(.06).timeout
 			await capture("magazine-ejection")
 		await get_tree().create_timer(.52).timeout
@@ -162,16 +168,59 @@ func check_pixels(expected: int, filename: String = "") -> void:
 	var image = get_viewport().get_texture().get_image()
 	var scale = Vector2(image.get_size())/game.hud.size
 	var body: Rect2 = game.hud.magazine_rect()
-	var rect = Rect2i((body.position+Vector2(42,18)*game.hud.MAGAZINE_SCALE)*scale,Vector2(349,60)*game.hud.MAGAZINE_SCALE*scale)
-	var count = count_gold_shapes(image,rect)
-	assert(count==expected,"Rendered cartridges: expected %d, found %d"%[expected,count])
-	if not filename.is_empty():image.save_png("res://artifacts/"+filename+".png")
+	if cinema:
+		var hidden: bool = expected==game.MAGAZINE_SIZE and game.reload_time<=0
+		var lit: Color = game.hud.FERRY_AMBER if expected<=5 else game.hud.FERRY_CYAN
+		var matches := 0
+		for index in game.MAGAZINE_SIZE:
+			var center: Vector2 = body.end+game.hud.cinema_tick(index).get_center()*minf(1.,body.size.x/218.)
+			var pixel: Color = image.get_pixelv(Vector2i(center*scale))
+			if matches_tint(pixel,lit if index<expected else Color("63717a")):matches += 1
+		if hidden:assert(matches<game.MAGAZINE_SIZE,"Full magazine must hide after reload")
+		else:assert(matches==game.MAGAZINE_SIZE,"Unexpected Cinema tick colors at %d rounds"%expected)
+	else:
+		var rect = Rect2i((body.position+Vector2(42,18)*game.hud.MAGAZINE_SCALE)*scale,Vector2(349,60)*game.hud.MAGAZINE_SCALE*scale)
+		var count = count_gold_shapes(image,rect)
+		assert(count==expected,"Rendered cartridges: expected %d, found %d"%[expected,count])
+	if not filename.is_empty():image.save_png(OUTPUT+filename+".png")
 	print("MAGAZINE_PIXELS_PASS ",expected)
 
-func capture(filename: String) -> void:
+func matches_tint(pixel: Color, tint: Color) -> bool:
+	return absf(pixel.r-tint.r)+absf(pixel.g-tint.g)+absf(pixel.b-tint.b)<.13
+
+func check_cinema_ejection(remaining: int) -> void:
+	var hud = game.hud
+	hud.set_process(false)
+	var tint: Color = hud.FERRY_AMBER if remaining<=5 else hud.FERRY_CYAN
+	var body: Rect2 = hud.magazine_rect()
+	var origin: Vector2 = body.end+hud.cinema_tick(remaining).get_center()
+	var samples := {"launch":.033,"flight":.09,"reduced":.033,"settled":.24}
+	for sample in samples:
+		game.reduced_motion = sample=="reduced"
+		hud.ejections[0] = samples[sample]
+		hud.queue_redraw()
+		var image := await capture("eject-%02d-%s"%[remaining,sample])
+		var scale: Vector2 = Vector2(image.get_size())/hud.size
+		if sample=="reduced":
+			var cap := image.get_pixelv(Vector2i((origin+Vector2.UP*7)*scale))
+			var base := image.get_pixelv(Vector2i(origin*scale))
+			assert(cap.get_luminance()>base.get_luminance()+.25,"Reduced motion must highlight the spent tick")
+		var top := -24 if sample=="launch" else -48
+		var region := Rect2i((origin+Vector2(-2,top))*scale,Vector2(24,16)*scale)
+		var lit := 0
+		for column in range(region.position.x,region.end.x):
+			for row in range(region.position.y,region.end.y):
+				if matches_tint(image.get_pixel(column,row),tint):lit += 1
+		if sample in ["launch","flight"]:assert(lit>=5,"Shot must lift out of the spent tick and clear the panel")
+		else:assert(lit<5,"Reduced or expired shot must stay clear of the playfield")
+	hud.set_process(true)
+
+func capture(filename: String) -> Image:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("res://artifacts/"+filename+".png")
+	var image := get_viewport().get_texture().get_image()
+	image.save_png(OUTPUT+filename+".png")
+	return image
 
 func count_gold_shapes(image: Image, rect: Rect2i) -> int:
 	# Count occupied column groups, so the cartridge's dark case seam cannot
