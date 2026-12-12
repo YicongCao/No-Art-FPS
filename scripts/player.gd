@@ -24,6 +24,7 @@ var throw_hand: Node3D
 var held_grenade: Node3D
 var weapon_mode = ""
 var weapon_models: Dictionary = {}
+var active_model: Node3D
 var enabled = true
 var pitch = 0.0
 var recoil = 0.0
@@ -95,9 +96,11 @@ func add_viewmodel_lights() -> void:
 		camera.add_child(lamp)
 
 func set_weapon_style(mode: String) -> void:
-	if weapon_models.has(weapon_mode):weapon_models[weapon_mode].hide()
-	if not weapon_models.has(mode):
+	if active_model:active_model.hide()
+	var key := "pelagic" if mode.is_empty() and game.arena.map_id=="last_ferry" else mode
+	if not weapon_models.has(key):
 		var asset = "res://assets/models/toy/rifle.glb"
+		if key=="pelagic":asset = "res://assets/models/ferry/pelagic.glb"
 		if mode=="comedy":asset = "res://assets/models/comedy/water_blaster.glb"
 		if mode=="roach":asset = "res://assets/models/comedy/mop_launcher.glb"
 		var model = load(asset).instantiate()
@@ -105,14 +108,26 @@ func set_weapon_style(mode: String) -> void:
 		for part in model.find_children("*","MeshInstance3D",true,false):
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			part.layers |= VIEWMODEL_LAYER
+			if key=="pelagic":
+				var base := part.get_active_material(0) as StandardMaterial3D
+				if base and not base.emission_enabled:
+					var coat := ShaderMaterial.new()
+					coat.shader = preload("res://assets/shaders/ferry_finish.gdshader")
+					coat.set_shader_parameter("detail_noise",preload("res://assets/textures/rain_market/surface_noise.png"))
+					coat.set_shader_parameter("paint",base.albedo_color)
+					coat.set_shader_parameter("metalness",base.metallic)
+					coat.set_shader_parameter("roughness",base.roughness)
+					coat.set_shader_parameter("detail_scale",5.)
+					part.material_override = coat
 		if not mode.is_empty():
 			var sticker = ComedyFX.sprite(ComedyFX.ROACH_ART[0] if mode=="roach" else ComedyFX.SPLAT,.18)
 			sticker.position = Vector3(-.146,.028,.09)
 			sticker.rotation.y = -PI*.5
 			model.add_child(sticker)
-		weapon_models[mode] = model
+		weapon_models[key] = model
 	weapon_mode = mode
-	weapon_models[mode].show()
+	active_model = weapon_models[key]
+	active_model.show()
 
 func weapon_muzzle() -> Vector3:
 	match weapon_mode:
@@ -263,10 +278,14 @@ func teleport_to(pose: Transform3D) -> void:
 	camera.rotation.x = 0
 
 func set_map_outline(map_id: String) -> void:
-	outline.visible = map_id!="last_ferry"
+	set_weapon_style(weapon_mode)
+	var paint := outline.material_override as ShaderMaterial
+	if map_id=="last_ferry":
+		paint.shader = preload("res://assets/shaders/ferry_grade.gdshader")
+		return
+	paint.shader = preload("res://assets/shaders/comic_outline.gdshader")
 	var profile: Array = preload("res://scripts/maps/map_lookdev.gd").PROFILES.get(map_id,[.88,.7])
 	if map_id=="rain_market":profile=[.34,.08]
-	var paint := outline.material_override as ShaderMaterial
 	# Toy look: geometry silhouettes only; colour boundaries stay clean paint.
 	paint.set_shader_parameter("color_edge_strength",0.0)
 	paint.set_shader_parameter("ink_strength",profile[0]*.8)

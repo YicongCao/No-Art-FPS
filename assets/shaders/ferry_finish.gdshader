@@ -6,13 +6,14 @@ uniform float metalness = .22;
 uniform float roughness = .46;
 uniform bool facade = false;
 uniform bool tinted = false;
+uniform float detail_scale = 1.;
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 object_position;
 varying vec3 object_normal;
 varying float height;
 
 void vertex() {
-	object_position = VERTEX;
+	object_position = VERTEX * detail_scale;
 	object_normal = NORMAL;
 	height = (MODEL_MATRIX * vec4(VERTEX, 1.)).y;
 }

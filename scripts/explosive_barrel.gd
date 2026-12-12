@@ -4,6 +4,7 @@ const RADIUS = 7.5
 var game: Node
 var visual: Node3D
 var paint: StandardMaterial3D
+var shell_paint: ShaderMaterial
 var fuse = -1.0
 var spent = false
 var destroy_hits = 0
@@ -67,6 +68,7 @@ func _physics_process(delta: float) -> void:
 
 func set_paint_color(color: Color) -> void:
 	paint.albedo_color = color
+	if shell_paint:shell_paint.set_shader_parameter("paint",color)
 
 func explode() -> void:
 	if game==null or spent or game.state!="RUNNING" or not (game.rules.active or game.finale_active):return

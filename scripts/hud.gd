@@ -11,6 +11,10 @@ const BLAST_ARC = Color("ff9a3c")
 const SIDE_WARNING_LIMIT = 2
 const PARK_THUMBNAIL = preload("res://assets/ui/maps/amusement-park.webp")
 const FERRY_THUMBNAIL = preload("res://assets/ui/maps/last-ferry.webp")
+const FERRY_SCORE = preload("res://assets/ui/ferry-score.svg")
+const FERRY_STOCK = preload("res://assets/ui/ferry-stock.svg")
+const FERRY_AMBER = Color("ffb358")
+const FERRY_CYAN = Color("90eff9")
 const STUDIO_THUMBNAIL = preload("res://assets/ui/maps/night-studio.webp")
 const SANDGATE_THUMBNAIL = preload("res://assets/ui/maps/sandgate.webp")
 const OFFICE_THUMBNAIL = preload("res://assets/ui/maps/bb-office.webp")
@@ -1279,6 +1283,7 @@ func _draw() -> void:
 	if game.respawn_time>0:draw_rect(Rect2(Vector2.ZERO,size),Color(.06,.09,.12,.28))
 	death_marks()
 	draw_top_summary()
+	var ferry: bool = game.arena.map_id=="last_ferry"
 	if game.respawn_time<=0:
 		var gap = 5+shot*24
 		var aim_center = c+game.player.crosshair_offset
@@ -1287,6 +1292,8 @@ func _draw() -> void:
 		elif hit>0:
 			var col = GOLD if kill_pop>0 else WHITE
 			for a in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]:draw_line(aim_center+a*7,aim_center+a*12,col,2)
+		elif ferry:
+			draw_ferry_reticle(aim_center)
 		elif game.player.aim_blend>=.5 and game.player.uses_iron_sights():
 			# The aligned iron sights are the reticle; a faint dot marks the post tip.
 			var settle := smoothstep(.5,.85,game.player.aim_blend)
@@ -1304,8 +1311,10 @@ func _draw() -> void:
 			for a in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:draw_line(aim_center+a*gap,aim_center+a*(gap+4),WHITE,1)
 	if game.respawn_time>0:
 		draw_respawn(c)
+	elif ferry and game.comedy_mode.is_empty():
+		draw_ferry_stock()
 	else:draw_magazine()
-	draw_grenade_stock()
+	if not ferry or not game.comedy_mode.is_empty():draw_grenade_stock()
 	if state=="RUNNING" and game.respawn_time<=0 and go_time>0:
 		var opacity = smoothstep(0,.65,go_time)
 		label(tr("GO"),c+Vector2(0,22),70,Color(WHITE,opacity),true)
@@ -1443,7 +1452,53 @@ func draw_side_aim_warnings() -> void:
 		draw_texture_rect(AIM_WARNING,Rect2(-5,-60,90,120),false,Color(Color.WHITE,lerpf(.4,.9,progress)))
 		draw_set_transform(Vector2.ZERO)
 
+func draw_ferry_reticle(center: Vector2) -> void:
+	var spread: float = (8.+shot*36.)*(1.-game.player.aim_blend)
+	if spread>2.:
+		for direction in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+			var start: Vector2 = center+direction*spread
+			draw_line(start,start+direction*7,Color("081721c0"),4,true)
+			draw_line(start,start+direction*6,Color.WHITE,1.7,true)
+	draw_circle(center,3.,Color("06141dcc"),true,-1.,true)
+	draw_circle(center,1.65,FERRY_AMBER,true,-1.,true)
+
+func draw_ferry_stock() -> void:
+	var slot := grenade_stock_rect(0)
+	var anchor := slot.get_center()
+	draw_rect(Rect2(anchor-Vector2(22,19),Vector2(83,38)),Color("08141cd9"))
+	draw_texture_rect(FERRY_STOCK,Rect2(anchor-Vector2(10,12),Vector2(20,24)),false)
+	label("%02d"%game.grenade_stock,anchor+Vector2(29,9),27,Color.WHITE,true)
+	if game.ammo==game.MAGAZINE_SIZE and game.reload_time<=0:return
+	var body := magazine_rect()
+	var count: int = game.ammo if game.reload_time<=0 else game.reload_start_ammo+floori(reload_rounds_fed())
+	var color := FERRY_AMBER if count<=5 else FERRY_CYAN
+	draw_set_transform(body.end,0,Vector2.ONE*minf(1.,body.size.x/218.))
+	draw_rect(Rect2(-218,-53,218,53),Color("08141cd9"))
+	label("%02d"%count,Vector2(-181,-12),43,color,true)
+	for index in game.MAGAZINE_SIZE:
+		var tick := Rect2(-149+index*7,-35,4,19)
+		draw_rect(tick,color if index<count else Color("63717a"))
+	draw_set_transform(Vector2.ZERO)
+
+func draw_ferry_score() -> void:
+	var seconds := ceili(game.rules.remaining())
+	var color := FERRY_AMBER if seconds>10 else Color("ff6448").lerp(Color.WHITE,time_pulse*.55)
+	draw_set_transform(Vector2(size.x*.5,18),0,Vector2.ONE*(.85 if game.touch_mode else 1.))
+	draw_texture_rect(FERRY_SCORE,Rect2(-132,0,264,54),false)
+	stopwatch(Vector2(-93,26),color)
+	label("%02d:%02d"%[seconds/60,seconds%60],Vector2(-38,36),34,Color.WHITE,true)
+	skull(Vector2(40,26),23)
+	label("%02d"%game.rules.kills,Vector2(79,36),34,Color.WHITE.lerp(FERRY_AMBER,kill_pop*2.),true)
+	for index in 60:
+		var height := 5 if index%5==0 else 3
+		draw_rect(Rect2(-104+index*3.5,52-height,2,height),color if index<seconds else Color("507181"))
+	if multi_time>0:label("+%d"%kill_group,Vector2(79,82),26,Color(FERRY_AMBER,smoothstep(0,.35,multi_time)),true)
+	draw_set_transform(Vector2.ZERO)
+
 func draw_top_summary() -> void:
+	if game.arena.map_id=="last_ferry":
+		draw_ferry_score()
+		return
 	var origin = Vector2(size.x*.5,0)
 	var scale = Vector2.ONE*TOP_HUD_SCALE
 	draw_set_transform(origin,0,scale)

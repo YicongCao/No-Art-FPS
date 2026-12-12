@@ -6,21 +6,37 @@ var mirror: Camera3D
 var reflection: SubViewport
 var water: ShaderMaterial
 var deck := ShaderMaterial.new()
+var mist: MultiMeshInstance3D
 
 func configure_materials() -> void:
 	arena.add_child(preload("res://assets/models/ferry/bulwark.glb").instantiate())
+	var drum := CylinderMesh.new()
+	drum.height = 1.2
+	drum.top_radius = .441
+	drum.bottom_radius = .441
+	drum.radial_segments = 64
+	drum.rings = 0
 	for barrel in arena.barrels:
 		barrel.visual.add_child(preload("res://assets/models/ferry/drum_trim.glb").instantiate())
-		barrel.paint.roughness = .36
-		barrel.paint.metallic = .27
-	water = arena.get_node("HarborWater").material_override.duplicate()
-	arena.get_node("HarborWater").material_override = water
+		var shell := MeshInstance3D.new()
+		shell.mesh = drum
+		shell.position.y = .6
+		var enamel := ShaderMaterial.new()
+		enamel.shader = preload("res://assets/shaders/ferry_drum.gdshader")
+		enamel.set_shader_parameter("detail_noise",DETAIL)
+		shell.material_override = enamel
+		barrel.visual.add_child(shell)
+		barrel.shell_paint = enamel
+		barrel.set_paint_color(barrel.paint.albedo_color)
+	var sea: MeshInstance3D = arena.get_node("HarborWater")
+	water = sea.material_override.duplicate()
+	sea.material_override = water
 	deck.shader = preload("res://assets/shaders/ferry_deck.gdshader")
 	for surface in [water,deck]:
 		surface.set_shader_parameter("detail_noise",DETAIL)
 	surface_shaders["maritime"] = FINISH
 	for mesh: MeshInstance3D in arena.find_children("*","MeshInstance3D",true,false):
-		if not mesh.mesh or mesh.material_override is ShaderMaterial:continue
+		if not mesh.mesh or mesh==sea:continue
 		if not arena.get_node("Hull").is_ancestor_of(mesh):mesh.layers |= REFLECTION_LAYER
 		if mesh.material_override:continue
 		for index in mesh.mesh.get_surface_count():
@@ -43,6 +59,25 @@ func configure_materials() -> void:
 					material.set_shader_parameter("roughness",.13 if key=="glass" else .28)
 				cache[key] = material
 			mesh.set_surface_override_material(index,cache[key])
+
+func dress_actor(model: Node3D) -> void:
+	for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		part.layers |= REFLECTION_LAYER
+		for index in part.mesh.get_surface_count():
+			var original := part.get_active_material(index) as StandardMaterial3D
+			if not original or original.emission_enabled:continue
+			var key := "actor_"+original.resource_name
+			if not cache.has(key):
+				var finish := original.duplicate() as StandardMaterial3D
+				finish.metallic = .44
+				finish.roughness = .39
+				var rim := ShaderMaterial.new()
+				rim.shader = preload("res://assets/shaders/toy_rim.gdshader")
+				rim.set_shader_parameter("strength",.23)
+				finish.next_pass = rim
+				cache[key] = finish
+			if part.material_override:part.material_override = cache[key]
+			else:part.set_surface_override_material(index,cache[key])
 
 func configure_fixtures() -> void:
 	var bloom := QuadMesh.new()
@@ -93,6 +128,8 @@ func configure_atmosphere() -> void:
 	env.glow_bloom = .035
 	env.glow_hdr_threshold = .88
 	if DisplayServer.get_name()=="headless":return
+	if not OS.has_feature("web"):
+		configure_spray()
 	reflection = SubViewport.new()
 	reflection.world_3d = get_viewport().world_3d
 	reflection.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -106,6 +143,29 @@ func configure_atmosphere() -> void:
 		surface.set_shader_parameter("reflection_tex",reflection.get_texture())
 		surface.set_shader_parameter("harbor_capture_active",true)
 
+func configure_spray() -> void:
+	mist = MultiMeshInstance3D.new()
+	mist.name = "SeaSpray"
+	var drops := MultiMesh.new()
+	drops.transform_format = MultiMesh.TRANSFORM_3D
+	drops.use_custom_data = true
+	var drop := QuadMesh.new()
+	drop.size = Vector2(.014,.14)
+	drop.material = ShaderMaterial.new()
+	drop.material.shader = preload("res://assets/shaders/ferry_spray.gdshader")
+	drops.mesh = drop
+	drops.instance_count = 2600
+	var random := RandomNumberGenerator.new()
+	random.seed = 2849
+	for index in drops.instance_count:
+		var at := Vector3(random.randf_range(-16,16),0,random.randf_range(-30,26))
+		drops.set_instance_transform(index,Transform3D(Basis.IDENTITY,at))
+		drops.set_instance_custom_data(index,Color(random.randf(),random.randf(),random.randf()))
+	drops.custom_aabb = AABB(Vector3(-18,-1,-31),Vector3(38,13,59))
+	mist.multimesh = drops
+	mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mist)
+
 func apply_state(active: bool) -> void:
 	frenzy = active
 	var sun: DirectionalLight3D = arena.game.sun
@@ -117,6 +177,7 @@ func apply_state(active: bool) -> void:
 
 func _process(_delta: float) -> void:
 	if not mirror:return
+	if mist:mist.visible = not arena.game.reduced_motion
 	var camera := get_viewport().get_camera_3d()
 	if not camera:return
 	var aspect := get_viewport().get_visible_rect().size.aspect()
